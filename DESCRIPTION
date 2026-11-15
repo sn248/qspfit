@@ -1,0 +1,37 @@
+Package: qspfit
+Type: Package
+Title: Fit Quantitative Systems Pharmacology Models with Gradient-Free Optimizers
+Version: 0.0.0.9000
+Authors@R:
+    person(given = "Satyaprakash", family = "Nayak",
+           role = c("aut", "cre"),
+           email = "satyaprakash.nayak@gmail.com")
+Description: Estimates parameters of Quantitative Systems Pharmacology
+    ('QSP') models read from 'SBML' files with the 'r2sbml' package. The
+    model is converted to 'deSolve' code, simulated, and fitted to observed
+    data by minimising a least-squares objective with gradient-free
+    optimizers: CMA-ES, simulated annealing, differential evolution,
+    particle swarm, conventional neuro-evolution and SPSA from the
+    'ensmallen' C++ library (through 'RcppEnsmallen'), and Nelder-Mead,
+    BOBYQA and Subplex from R.
+License: GPL (>= 2)
+Encoding: UTF-8
+Language: en-GB
+Imports:
+    deSolve,
+    graphics,
+    r2sbml,
+    Rcpp (>= 1.0.0),
+    stats,
+    utils
+LinkingTo:
+    Rcpp,
+    RcppArmadillo,
+    RcppEnsmallen
+Suggests:
+    minqa,
+    nloptr,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1
