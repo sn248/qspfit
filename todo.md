@@ -348,3 +348,198 @@ own validation on a synthetic target with a known answer.
 - Plotting stays in base graphics, as now, or moves to ggplot2 in
   `Suggests` for faceted band plots. Faceting VPCs in base graphics is
   awkward; ggplot2 as an optional dependency is probably worth it here.
+
+## Observed data and experiment input: PEtab and NONMEM-style datasets
+
+Scoped 2026-11-18 from reading `R/data.R` and `R/fit.R`, with no
+prototype. `yaml` is installed (needed as `Suggests` for PEtab); TSV
+tables can be read with `utils::read.delim`, so no other dependency is
+needed.
+
+Today `qsp_fit()` takes a long or wide data frame (`experiment`, `time`,
+`name`, `value`, `weight`) and a `conditions` list keyed by experiment,
+whose entries hold `values` overrides and `events`. The plan keeps that as
+the internal format and adds two standard inputs that map onto it:
+
+- **PEtab**, the systems-biology standard for parameter estimation with
+  SBML models (AMICI/pyPESTO, Data2Dynamics, COPASI, dMod);
+- **NONMEM-style event datasets** (`ID`, `TIME`, `DV`, `AMT`, `CMT`,
+  `EVID`, ...), which pharmacometricians bring and which rxode2 and
+  mrgsolve read natively.
+
+| PEtab table | Maps to in qspfit |
+| --- | --- |
+| measurements (`observableId`, `simulationConditionId`, `time`, `measurement`, `noiseParameters`, `replicateId`) | `data` (`name`, `experiment`, `time`, `value`, and `weight` or noise) |
+| conditions (`conditionId`, plus one column per parameter, species or compartment) | `conditions[[id]]$values` |
+| observables (`observableFormula`, `observableTransformation`, `noiseFormula`, `noiseDistribution`) | **missing**: phase 1 below |
+| parameters (`parameterScale`, `lowerBound`, `upperBound`, `nominalValue`, `estimate`) | `start`, `lower`, `upper`, `scale`, and fixed values |
+
+### 1. Observables and noise models (prerequisite)
+
+This is the one part that adds capability; the readers are mapping work on
+top of it.
+
+- **`qsp_observable(formula, transform = "lin", noise = ...)`**, passed as
+  `qsp_fit(..., observables = list(total = qsp_observable(~ ES + P)))`.
+  - `formula` is a one-sided formula over states, outputs and extra
+    observable parameters (e.g. `~ scale_P * P + offset_P`). Evaluate it on
+    the simulation data frame inside `make_residual_fun()`, where the
+    prediction is currently picked out with `out[[nm]]`.
+  - Observable parameters that are not in the model are estimated like
+    model parameters. `param_spec()` must accept them, and they must be
+    removed from `values` before `qsp_simulate()` is called. Later: profile
+    out scaling and offset analytically (they are linear given the
+    simulation), which removes them from the optimizer.
+  - `transform`: `"lin"`, `"log"`, `"log10"` per observable. This
+    generalises today's global `error = "log"`.
+  - A data `name` that is a state or output and has no observable entry
+    keeps an identity observable, so existing calls behave as now.
+- **Noise model**: `noise = ~ sigma` (constant), `~ sigma * pred`
+  (proportional) or `~ sqrt(a^2 + (b * pred)^2)` (combined), where `sigma`,
+  `a`, `b` are numbers or estimated parameters. Normal only at first;
+  Laplace later.
+- **The objective changes when any sigma is estimated.** Then the
+  objective is −2 log-likelihood, `sum(r^2 / sigma^2 + 2 log sigma)`, not
+  the SSR. Things that assume an SSR need updating:
+  - `make_objective()` and the residual function's return value (return
+    the log-sigma term alongside the residual vector);
+  - `uncertainty()`: the Gauss–Newton covariance from the residual
+    Jacobian no longer holds. Use a finite-difference Hessian of the
+    objective (cost about 2p² simulations), or the Fisher information with
+    sigma parameters added;
+  - `summary.qspfit()` prints "Objective (SSR)" and a residual SD; print
+    −2LL, AIC and BIC instead, and the estimated sigmas in the table;
+  - `fit$objective`, which the planned `qsp_profile()` uses.
+  When every sigma is fixed, the problem stays least squares with
+  `weight = 1 / sigma^2`. Error if a data row has both a non-default
+  `weight` and an observable with a noise model.
+- **Interaction with sensitivity analysis.** The residual Jacobian that
+  local sensitivity and identifiability will reuse (section 1 above) must
+  go through the observable formula and transformation. Do this phase
+  before that code is written, or factor the Jacobian so the observable is
+  a separate chain-rule step.
+- Keep `error` as a shortcut: `error = "log"` means `transform = "log"` on
+  every observable; `error = function(...)` still overrides everything.
+- Tests:
+  - an observable `~ A + B` fitted to data simulated with known
+    parameters;
+  - an estimated scale factor recovered on synthetic data;
+  - an estimated proportional sigma recovered (within a tolerance) from
+    data with known noise, with a fixed seed;
+  - existing tests unchanged.
+
+Effort: medium. Most of it is in `make_residual_fun()`, `make_objective()`
+and `uncertainty()`.
+
+### 2. Data-frame conventions
+
+- `prepare_data()` accepts PEtab column names as aliases:
+  `observableId` → `name`, `simulationConditionId` → `experiment`,
+  `measurement` → `value`.
+- Keep `replicateId` and `datasetId` through to `fit$data`, so `plot()`
+  can group by them.
+- Later: censoring. A `lloq` column (or PEtab's `censoring` extension)
+  handled by the M3 method (likelihood of being below the limit). Needs
+  the likelihood objective from phase 1.
+
+Effort: small.
+
+### 3. `read_nonmem(df, cmt = ..., covariates = NULL)`
+
+Returns `list(data, conditions)` ready for `qsp_fit()`, and later for
+`qsp_vpop()`.
+
+- Each `ID` becomes an `experiment`.
+- `EVID = 0` (or `MDV = 0`) rows become observations. The observed
+  quantity comes from `DVID` if present, otherwise from `CMT`.
+- `EVID = 1` rows become deSolve `events` (`var`, `time`, `value`,
+  `method = "add"`) in `conditions[[ID]]$events`. `ADDL` / `II` are
+  expanded into explicit doses.
+- `cmt` maps NONMEM compartment numbers (or `DVID` values) to model states
+  for doses and to observables for observations, e.g.
+  `cmt = list(dose = c("1" = "A_gut"), obs = c("2" = "C_plasma"))`.
+  There is no automatic mapping; error on unmapped values.
+- `covariates` maps time-constant columns to model parameters, e.g.
+  `c(WT = "body_weight")`, giving `conditions[[ID]]$values`. Error if a
+  mapped covariate changes within an ID (time-varying covariates need
+  forcings; not planned).
+- **Not supported at first, with clear errors:**
+  - `RATE > 0` (zero-order infusions). deSolve events are instantaneous,
+    so an infusion needs a rate parameter in the model switched on and
+    off by events. Possible later via an `infusion = c("1" = "k_in")`
+    mapping; the mrgsolve/rxode2 backend handles infusions natively.
+  - `SS` (steady-state dosing), `EVID = 3/4` (resets).
+- **Risk: amounts vs concentrations.** `AMT` is an amount. If r2sbml's
+  states are concentrations (species without `hasOnlySubstanceUnits`), a
+  bolus must add `AMT / V`. Check what r2sbml exports on an example model
+  and either divide by the compartment size or document that `cmt` must
+  point at an amount state.
+- Tests: a one-compartment oral model with multiple doses via `ADDL`, two
+  IDs with different weights, round-trip against hand-built `events`.
+
+Effort: small to medium.
+
+### 4. `read_petab(yaml)` returning a `qsp_problem`
+
+`qsp_problem` holds `model`, `data`, `conditions`, `observables`, `start`,
+`lower`, `upper`, `scale` and fixed values. `qsp_fit(problem, method = ...)`
+fits it directly (dispatch on the first argument, or a
+`qsp_fit_problem()` wrapper; decide when writing it).
+
+- Target PEtab **v1** (`format_version: 1`); error on other versions.
+- Read `sbml_files` with `qsp_model()`. Only one model per problem.
+- **Conditions table**: numeric entries become `values`; `NaN` keeps the
+  model's value. Entries that name another parameter (allowed by PEtab)
+  are not supported at first; error.
+- **Parameters table**: `estimate = 1` rows give `start = nominalValue`,
+  `lower`/`upper` (PEtab bounds are on the linear scale, as qspfit's are),
+  and `scale` (`lin` → `"linear"`, `log`/`log10` → `"log"`; equivalent for
+  the optimizer). `estimate = 0` rows become fixed values in every
+  condition. Priors (`objectivePriorType`, ...) ignored with a warning
+  until there is a likelihood objective that can take them.
+- **Measurements**: `observableParameters` and `noiseParameters` are
+  per-row overrides of placeholders such as `observableParameter1_obsA`.
+  Support numeric values and parameter ids; each distinct override set is
+  handled inside the observable evaluation, not by splitting experiments.
+- **Not supported at first, with clear errors:**
+  - `preequilibrationConditionId` (simulate to steady state under one
+    condition, then switch). Needs a steady-state solver
+    (`rootSolve::runsteady`, a new `Suggests`) or a long simulation.
+    Common in PEtab benchmark problems, so it is the first thing to add
+    after the basic reader.
+  - `time = inf` (steady-state measurements); same machinery.
+  - Mapping tables and visualisation tables (ignore visualisation).
+- **Test fixtures.** Use small problems from the PEtab benchmark
+  collection (`Benchmark-Models-PEtab` on GitHub), e.g. a model without
+  preequilibration. Copy one or two into `inst/extdata` (check the
+  licence) and compare the objective at the published nominal parameters
+  against the reported value. This also tests whether r2sbml converts
+  those SBML files; expect some not to, and record which.
+
+Effort: medium, larger with preequilibration.
+
+### 5. `write_petab(problem_or_fit, dir)` (later)
+
+Write the tables and YAML from a `qsp_problem` or `qspfit`, so a problem
+built in R can be checked in AMICI/pyPESTO or COPASI. Validate the output
+with the Python `petablint` in a test that is skipped when it is not
+installed.
+
+### Suggested order
+
+1. Observables and noise models (phase 1), before the sensitivity work's
+   Jacobian code, since both touch the residual function.
+2. Data-frame aliases (phase 2) and `read_nonmem()` (phase 3).
+3. `read_petab()` without preequilibration, then with it.
+4. Censoring (M3), `write_petab()`, infusions.
+
+### Open questions
+
+- Is there a maintained R PEtab reader to reuse? I don't know of one;
+  check CRAN and GitHub before writing the reader.
+- Should `qsp_fit()` take a `qsp_problem` as its first argument (S3
+  dispatch on `model`), or should there be a separate function? Dispatch is
+  tidier but makes `qsp_fit()`'s signature harder to document.
+- Which input do the first real users have: PEtab files from systems
+  biology, or NONMEM-style clinical data? That decides whether phase 3 or
+  4 comes first.
