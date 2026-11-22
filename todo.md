@@ -116,7 +116,8 @@ CVODES approximates the sensitivity right-hand side by difference quotients.
   to 7 digits.
 - **`sbmlsimple`**: normalised sensitivities of `P` with respect to all three
   parameters agree with central finite differences of `qsp_simulate()` to
-  2e-7 (`rtol = 1e-10`, `ErrCon = TRUE`).
+  2e-7 (`rtol = 1e-10`, `ErrCon = TRUE`). Note: sundialr 0.2.1 ignored `ErrCon`,
+  so this ran without sensitivity error control; see the status note below.
 - **Adapter.** The r2sbml `massBalances` reads states and parameters by name
   and returns `list(derivs, outputs)`. cvodes passes unnamed vectors and
   wants a plain vector. A closure bridges the two. It also holds the fixed
@@ -134,7 +135,8 @@ CVODES approximates the sensitivity right-hand side by difference quotients.
   sensitivity right-hand side calls the R function about p extra times per
   internal step, which costs about as much as finite differences. What
   CVODES buys is accuracy and error control on the sensitivities
-  (`ErrCon = TRUE`), with no step size `h` to tune. That matters on stiff
+  (`ErrCon = TRUE`, effective from sundialr 0.2.2), with no step size `h`
+  to tune. That matters on stiff
   models and on sensitivities near zero, where finite differences lose
   digits. It becomes faster only with an analytic `sensitivity` function
   (see below).
@@ -145,11 +147,29 @@ CVODES approximates the sensitivity right-hand side by difference quotients.
   CVODES when all of these hold:
   - sundialr is installed (`Suggests: sundialr (>= 0.2.2)`);
   - the model is an ODE;
-  - the experiment has no `events`.
+  - every entry in the experiment's `events` uses `method = "add"` at a
+    fixed time with a fixed value, i.e. no dose amount or dose time is
+    among the parameters being differentiated (cvodes carries yS across a
+    dose unchanged, which is only right when the dose depends on no
+    parameter).
 
   Sensitivities with respect to initial conditions go through cvodes'
   `sensIC` argument (new in 0.2.2); their blocks follow the parameter
   blocks, in the order given.
+
+  deSolve-style `events` (`var`, `time`, `value`, `method = "add"`) map
+  directly onto cvodes' `Events` (new in 0.2.2): a data frame of 1-based
+  state index (`match(var, state_names)`), time and value. Events at the
+  first output time add to the initial state. The result keeps one row per
+  output time, and a row at a dose time reports the state just after the
+  dose. Check that deSolve (`qsp_simulate()`) reports the same at a dose
+  time before comparing the two paths row by row.
+
+  Use `ErrCon = TRUE`. With the difference-quotient sensitivity RHS it
+  cannot reach `rtol` near 1e-10 (the quotients are too noisy for the error
+  test and CVODES runs out of steps); 1e-9 or looser works, and an analytic
+  `sensitivity` function works at 1e-10. Default `rtol` to 1e-8 for the
+  cvodes path.
 
   Otherwise it picks finite differences and says why in a message. An
   explicit `"cvodes"` errors on any of those instead of falling back.
@@ -187,15 +207,22 @@ CVODES approximates the sensitivity right-hand side by difference quotients.
 
 **Gaps in sundialr 0.2.1** (found while prototyping) are listed in
 `../sundialr/dev/qspfit-suggestions.md`, in the sundialr repo.
-**Status 2026-11-21:** items 1–4 and 7 are fixed in sundialr 0.2.2 (PR #22,
+**Status 2026-11-22:** items 1–5 and 7 are fixed in sundialr 0.2.2 (PR #22,
 not yet on CRAN): the docs give the real column order, `ErrCon` defaults to
 `FALSE`, the states come back as `attr(result, "solution")`, `sensIC` gives
 initial-condition sensitivities, and the names on `IC` reach the callbacks,
 so the adapter no longer needs `names(y) <- state_names` (it still merges
-the fixed parameters and returns a plain vector). Still open: 5 (events
-with sensitivities) and 6 (IDAS). Until 5 is fixed, finite differences
-remain the path for dosing experiments, and DAE models need finite
-differences until 6.
+the fixed parameters and returns a plain vector), and `Events` restarts
+the integration at each fixed dose, carrying the sensitivities across.
+Still open: 6 (IDAS), so DAE models stay on finite differences, as do
+experiments whose dose amounts or times are parameters.
+
+Also fixed in 0.2.2, not in the original list: `ErrCon` was validated but
+never passed to CVODES, so `ErrCon = TRUE` did nothing in 0.2.1 and the
+prototype numbers above were obtained without sensitivity error control.
+It now works (about 30x more accurate sensitivities at `rtol = 1e-5` on a
+test chain), with the tight-tolerance caveat noted in the plan above.
+Re-run the `sbmlsimple` comparison against 0.2.2 before relying on it.
 
 ### 2. Global sensitivity analysis
 
@@ -302,8 +329,8 @@ own validation on a synthetic target with a known answer.
 
 1. Phase 0 batch + `qsp_dist` + output helpers, and local sensitivity with
    identifiability (0.1.0). Use finite differences first, then CVODES from
-   sundialr 0.2.2, which fixes bugs 1–4. Fixing sundialr 5 (events) widens
-   where CVODES can be used.
+   sundialr 0.2.2, which fixes bugs 1–5 (including dosing via `Events`) and
+   makes `ErrCon` take effect.
 2. Morris + Sobol + PRCC, and virtual populations 3a (0.2.0).
 3. Compiled backend (`mrgsolve`/`rxode2`). This blocks realistic model
    sizes for 2 onwards, so pull it forward if the first real model is
