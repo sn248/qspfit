@@ -183,44 +183,13 @@ CVODES approximates the sensitivity right-hand side by difference quotients.
     differ in sign;
   - the `"auto"` fallback messages.
 
-**Gaps in sundialr 0.2.1 to fix there** (found while prototyping, in
-priority order):
-
-1. **The help page gives the wrong column order.** `?cvodes` says the
-   columns are y1 with respect to all parameters, then y2, and so on. The
-   code (`src/cvodes.cpp`, `sens(iout+1, y_len*i+j+1)`, `i` over
-   parameters) writes all states with respect to p1, then p2. Confirmed
-   numerically against finite differences. Fix the docs; the behaviour is
-   the sensible one.
-2. **The default `ErrCon = 'F'` errors.** It is a character where Rcpp
-   expects a logical, so `cvodes(t, y0, f, p)` with defaults fails with
-   `Not compatible with requested type: [type=character; target=logical]`.
-   Change the default to `FALSE` (and fix the `.cpp` default it is generated
-   from).
-3. **States are not returned.** cvodes fills `soln` but returns only `sens`,
-   so the states need a second solve. Return
-   `list(solution = soln, sensitivity = sens)`, or add the states as an
-   attribute so existing callers keep working.
-4. **No sensitivities with respect to initial conditions.** yS(0) is always
-   zero. Add an argument naming which states' initial values are
-   sensitivity parameters, with yS(0) = e_i for those. `qsp_fit()` already
-   estimates initial conditions, so their sensitivities are needed for
-   standard errors.
-5. **No events or dosing with sensitivities.** `cvsolve()` has `Events` but
-   no sensitivities. Dosing needs an integration restarted at each event
-   that carries yS across. For a bolus into a state, the dose adds to y and
-   leaves yS unchanged, unless the dose amount is itself a parameter. Uses
-   `CVodeReInit` + `CVodeSensReInit`.
-6. **IDAS is not exposed**, so DAE models (algebraic rules) have no
-   sensitivity path and fall back to finite differences.
-7. **Names are dropped** on `y` and `p` in the callbacks. That makes an
-   adapter necessary for any by-name right-hand side. Optional: pass the
-   names through.
-
-Items 1–3 are small and block a clean integration; 4–5 decide whether
-`"auto"` can choose CVODES for typical QSP fits. Until 4 and 5 are fixed,
-finite differences remain the path for initial-condition and dosing
-experiments.
+**Gaps in sundialr 0.2.1** (found while prototyping) are listed in
+`../sundialr/dev/qspfit-suggestions.md`, in the sundialr repo. In short:
+items 1–3 there (doc column order, `ErrCon` default, states not returned)
+block a clean integration; 4–5 (initial-condition sensitivities, events)
+decide whether `"auto"` can choose CVODES for typical QSP fits. Until 4 and
+5 are fixed, finite differences remain the path for initial-condition and
+dosing experiments.
 
 ### 2. Global sensitivity analysis
 
