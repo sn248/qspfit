@@ -143,11 +143,13 @@ CVODES approximates the sensitivity right-hand side by difference quotients.
 
 - `qsp_local_sens(..., method = c("auto", "cvodes", "fd"))`. `"auto"` picks
   CVODES when all of these hold:
-  - sundialr is installed (`Suggests: sundialr (>= 0.2.1)`);
+  - sundialr is installed (`Suggests: sundialr (>= 0.2.2)`);
   - the model is an ODE;
-  - every sensitivity is with respect to a parameter, not an initial
-    condition;
   - the experiment has no `events`.
+
+  Sensitivities with respect to initial conditions go through cvodes'
+  `sensIC` argument (new in 0.2.2); their blocks follow the parameter
+  blocks, in the order given.
 
   Otherwise it picks finite differences and says why in a message. An
   explicit `"cvodes"` errors on any of those instead of falling back.
@@ -184,12 +186,16 @@ CVODES approximates the sensitivity right-hand side by difference quotients.
   - the `"auto"` fallback messages.
 
 **Gaps in sundialr 0.2.1** (found while prototyping) are listed in
-`../sundialr/dev/qspfit-suggestions.md`, in the sundialr repo. In short:
-items 1–3 there (doc column order, `ErrCon` default, states not returned)
-block a clean integration; 4–5 (initial-condition sensitivities, events)
-decide whether `"auto"` can choose CVODES for typical QSP fits. Until 4 and
-5 are fixed, finite differences remain the path for initial-condition and
-dosing experiments.
+`../sundialr/dev/qspfit-suggestions.md`, in the sundialr repo.
+**Status 2026-11-21:** items 1–4 and 7 are fixed in sundialr 0.2.2 (PR #22,
+not yet on CRAN): the docs give the real column order, `ErrCon` defaults to
+`FALSE`, the states come back as `attr(result, "solution")`, `sensIC` gives
+initial-condition sensitivities, and the names on `IC` reach the callbacks,
+so the adapter no longer needs `names(y) <- state_names` (it still merges
+the fixed parameters and returns a plain vector). Still open: 5 (events
+with sensitivities) and 6 (IDAS). Until 5 is fixed, finite differences
+remain the path for dosing experiments, and DAE models need finite
+differences until 6.
 
 ### 2. Global sensitivity analysis
 
@@ -295,9 +301,9 @@ own validation on a synthetic target with a known answer.
 ### Suggested order and releases
 
 1. Phase 0 batch + `qsp_dist` + output helpers, and local sensitivity with
-   identifiability (0.1.0). Use finite differences first, then CVODES once
-   sundialr bugs 1–3 are fixed. Fixing sundialr 4–5 widens where CVODES can
-   be used.
+   identifiability (0.1.0). Use finite differences first, then CVODES from
+   sundialr 0.2.2, which fixes bugs 1–4. Fixing sundialr 5 (events) widens
+   where CVODES can be used.
 2. Morris + Sobol + PRCC, and virtual populations 3a (0.2.0).
 3. Compiled backend (`mrgsolve`/`rxode2`). This blocks realistic model
    sizes for 2 onwards, so pull it forward if the first real model is
