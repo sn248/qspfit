@@ -645,8 +645,55 @@ single thread, and a few times slower than native R. Plan for about
   `parallel::detectCores()` reports one core or forking is unavailable.
   The batch function in phase 0 of the sensitivity plan already goes
   through `future.apply`, which falls back to sequential.
+- **Reactions as data in the model.** The interface's reactions view
+  (phase 2) needs this, and it is useful in plain R too. Checked
+  2026-11-22:
+  - `r2sbml::getReactionTable(getModel(f))` returns each reaction's ID,
+    name, `Reversible` and `RateLaw` (e.g. `transport`, `TRUE`,
+    `cytoplasm * KT * (Y1n - Y1c)` in `sbmlmutlicompartment.xml`), but
+    no reactants, products or stoichiometry. `convertReactions.cpp`
+    already reads the species references (`getReactant()`,
+    `getProduct()`, `exposeRuleStoichiometry()`), so the information is
+    there in C++, just not returned to R.
+  - `convertReactions(format = "R")` writes an empty `## Reactions`
+    section and copies every rate law into each ODE that uses it: in
+    `sbmlsimple`, `veq_kon * E * S - veq_koff * ES` appears three times in
+    `massBalances`. `qsp_model()` (`R/model.R`) therefore has no notion
+    of a reaction.
+  - Some models have no reactions at all: `sbmlsimple.xml` reports
+    `reactions: 0` and is built from rules.
+
+  Requests for **r2sbml**:
+  1. `getReactionTable()` gains reactants and products with their
+     stoichiometries (a list column, or a separate long table with
+     reaction, species, role and stoichiometry), and the reaction's
+     compartment and local parameters.
+  2. `convertReactions(format = "R")` writes the reactions as data instead
+     of copying them into the ODEs, e.g.
+     `reactions <- list(binding = list(eq = "E + S <-> ES", rate =
+     quote(kon * E * S - koff * ES)), ...)` plus a stoichiometry matrix,
+     and writes `massBalances` as `S %*% rates`. Old-style files (rates
+     inlined) must still load.
+  3. A writer for edited models: SBML back out with changed rate laws,
+     parameter values and removed reactions, so the site can export what
+     the user edited.
+
+  Changes in **qspfit**:
+  - `qsp_model()` stores `model$reactions` (id, reactants, products,
+    stoichiometry, reversible, rate expression, the parameters it uses)
+    and the stoichiometry matrix, and builds the right-hand side itself
+    from them. A changed rate law is one expression replaced and the
+    right-hand side rebuilt, not code edited; every new expression goes
+    through `check_model_code()`.
+  - Helpers on top: `reactions(model)` (a table), `set_rate(model, id,
+    expr)`, `qsp_simulate(model, knockout = "degradation")` (rate set to
+    0), and reaction fluxes as optional outputs of `qsp_simulate()`.
+  - Rule-only models get a rate-rule table in the same form (state,
+    expression, parameters used), so the interface can show them the
+    same way.
 
 Effort: small to medium. The validator is the largest part and needs care.
+The reactions work adds medium, most of it in r2sbml.
 
 ### Phase 1: build the packages for WebAssembly
 
@@ -729,6 +776,59 @@ machine. That is the persistence model: nothing stored on the server.
 
 **Example gallery:** a few models with data that load in one click, for
 first-time visitors and as end-to-end tests.
+
+#### Reactions view
+
+Reactions are the centre of a QSP model, so the Model step opens on a
+table of reactions, not on the code or the parameter list. It depends on
+the "reactions as data" work in phase 0.
+
+```
+┌ Reactions (4) ───────────────────────────────── [+ Add reaction] [⤓ SBML] ┐
+│ on  ID              Equation            Rate law                    flux  │
+│ ☑  production      X + Y1n → Y1n + …  nucleus·[k1]·X·Y1n          ▁▃▆█  │
+│ ☑  transport       Y1n ⇌ Y1c          cytoplasm·[KT]·(Y1n − Y1c)  █▆▃▁  │
+│ ☑  transformation  Y1c + Y2 → …       cytoplasm·[k2]·Y1c·Y2  ✎    ▂▄▅▅  │
+│ ☐  degradation     Y2 → ∅             cytoplasm·[k3]·Y2           ────  │
+├───────────────────────────────────────────────────────────────────────────┤
+│ ▾ transformation                                                          │
+│   Rate law  [ cytoplasm * k2 * Y1c * Y2                      ] ✓ valid    │
+│   Parameters in this reaction                                             │
+│     k2   [ 2500 ]  L/(mol·s)  ☑ estimate  [10, 1e5] log   shared: no      │
+│   Species  Y1c (reactant, 1)  Y2 (reactant, 1)  … (product, 1)            │
+│   Compartment volume  cytoplasm = 1 (constant)                            │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Rows**: an on/off switch, the ID, the equation built from the
+  stoichiometry (`→` or `⇌`), the rate law with its parameters as
+  clickable chips, and a flux sparkline from the last simulation, so
+  dominant and negligible reactions stand out.
+- **Parameter chips** open a popover: value, units, estimate or fixed,
+  bounds and scale. These are the same settings the Fit step uses, so
+  parameters are chosen for estimation where they act. A parameter used
+  in several reactions shows "×3", and editing it highlights every
+  reaction it changes.
+- **Expanding a row** opens the edit panel: the rate law in a code field
+  with syntax highlighting, validated as the user types by
+  `check_model_code()`. An unknown symbol offers "`k4` is not defined. Add
+  it as a parameter?", and a disallowed function is underlined in red.
+- **The on/off switch** is a knockout (rate set to 0). Rows that are off
+  are greyed out and drawn dashed in plots and in the network diagram.
+- **Edits are tracked** against the uploaded file: a ✎ mark on changed
+  rows, undo, "Reset to original", and the changes in the R-script export
+  as `set_rate()` / `knockout =` calls. Export the edited model as SBML or
+  `.R`.
+- **Links to the rest of the app**: the sidebar parameter list gets a
+  "used in" column linking back to reactions; a read-only "Mass balances"
+  tab shows the ODEs in terms of reaction names
+  (`dY2/dt = +production − transformation − degradation`); fluxes can be
+  picked as outputs in the Simulate step; a network diagram (species as
+  nodes, reactions as edges, e.g. `visNetwork`) selects the table row
+  when an edge is clicked.
+- **Models without reactions** (`sbmlsimple`) show a "Rate rules" table in
+  the same form (state, expression, parameter chips), with a note that the
+  model defines no reactions.
 
 Effort: medium. Mostly Shiny work; the package does the computation.
 
@@ -826,9 +926,9 @@ Effort: large, and ongoing (security updates, monitoring, costs).
 
 1. Try `rwasm` on qspfit and r2sbml (phase 1 risk check), a day or two.
 2. Phase 0 package changes: validator, `text =` input, progress callback,
-   serialisable results.
-3. Shinylive app with simulate and fit (phase 2), example gallery, R
-   script export.
+   serialisable results; reactions as data (the r2sbml requests first).
+3. Shinylive app with the reactions view, simulate and fit (phase 2),
+   example gallery, R script export.
 4. Hosting on Cloudflare Pages or Netlify, pkgdown site, CI (phase 3);
    testing and launch (phase 4).
 5. Add sensitivity and virtual-population pages as those package features
