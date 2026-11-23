@@ -545,3 +545,303 @@ installed.
 - Which input do the first real users have: PEtab files from systems
   biology, or NONMEM-style clinical data? That decides whether phase 3 or
   4 comes first.
+
+## A website: qspfit.org
+
+Scoped 2026-11-22. Goal: users go to qspfit.org, upload a model (an
+r2sbml-style `.R` file, or SBML) and data, and simulate and fit it with no
+R install. Checked against the code and the webR package repository; no
+prototype yet.
+
+### The constraint that decides the architecture
+
+An uploaded `.R` model is code, and `qsp_model()` runs it. It parses the
+file and `eval()`s every expression in `new.env(parent = baseenv())`, and
+`massBalances` runs again on every right-hand-side call. `baseenv()` holds
+`system()`, `file()`, `download.file()`, `Sys.getenv()` and the rest: I
+checked that `system()` is reachable from such an environment. The
+environment only keeps the model away from the user's global variables;
+it is not a sandbox. Run on a server, an upload is remote code execution.
+SBML uploads are safer but not safe either: r2sbml generates R from the
+file's math and identifiers, and libSBML would parse untrusted XML in the
+server process.
+
+Two ways to handle this:
+
+- **A. Run everything in the user's browser with webR (R compiled to
+  WebAssembly).** The code runs in the visitor's own browser tab, inside
+  the browser's sandbox, on their CPU. The site is static files, so there
+  is no server-side code execution, no compute bill, no accounts and no
+  uploaded data stored anywhere. That last point matters for pharma users
+  with confidential models.
+- **B. Run R on a server** (Shiny Server, or an API with a job queue),
+  with every job in a disposable, locked-down container. This needs real
+  security engineering and operations (see phase 5), and costs money in
+  proportion to use.
+
+**Recommendation: A for the whole first release; add B later only for jobs
+too large for a browser** (big global sensitivity runs and virtual
+populations), if users ask for it.
+
+### What webR can already load
+
+Checked against `repo.r-wasm.org/bin/emscripten/contrib/4.6/PACKAGES` on
+2026-11-22. Available as WebAssembly builds:
+
+- `deSolve` 1.42, `Rcpp`, `RcppArmadillo`, `RcppEnsmallen`, so qspfit's
+  ensmallen optimizers should compile;
+- `minqa`, `nloptr`, so all the R-side optimizers work;
+- `lhs`, `spacefillr`, `mvtnorm`, `Deriv`, `yaml`, `future.apply`, for
+  the sensitivity and PEtab plans above;
+- `mrgsolve` 2.0.1, a possible compiled backend;
+- `xml2`, so libxml2 exists as a WebAssembly library;
+- `shiny`, `bslib`, `plotly`, `DT`, `ggplot2`, for the interface.
+
+Not available, so they have to be built here: **`r2sbml`** (it bundles
+libSBML and links libxml2 statically), `sundialr`, `rxode2` and qspfit
+itself. Running in one browser tab also means no `mclapply`/forking, a
+single thread, and a few times slower than native R. Plan for about
+3x slower than the timings measured above.
+
+### Phase 0: package changes (useful whatever the site does)
+
+- **Validate `.R` models before running them.** Add an internal
+  `check_model_code(exprs)` to `qsp_model()` that walks the parsed code
+  and allows only what `convertReactions(format = "R")` emits:
+  - top-level assignments to names;
+  - `function` definitions;
+  - `c()`, `list()`, `with()`, `as.list()`, `names()`, `[[`, `[`, `$`;
+  - arithmetic and comparison operators, `exp`, `log`, `sqrt`, `abs`,
+    `min`, `max`, `ifelse`, `if`, and whatever else r2sbml's SBML math
+    mapping produces (list it from r2sbml's `getMath.cpp`).
+
+  Reject everything else with an error naming the call. This is an
+  allowlist, not a list of banned calls: a blocklist misses `get("sys" %+%
+  "tem")`, `do.call`, `eval(parse(...))`, `::` and so on, so reject those
+  constructs outright. Add a `trust = FALSE` argument that skips the check
+  for hand-written models on the user's own machine. Test it on every
+  r2sbml example model, which must pass, and on a set of hostile files,
+  which must fail. On the website this guards against honest mistakes; in
+  phase 5 it is one layer of defence, not the only one.
+- **Read models from text as well as from files**:
+  `qsp_model(text = ...)`, or a `connection`. In a browser the upload is a
+  string or a file in webR's virtual file system, and the in-memory form
+  makes that simpler.
+- **Make the result objects plain data**: `qspfit` and simulation results
+  that can be turned into JSON (`jsonlite`) and back, without the closures
+  inside them (`model$rhs`, the environment). Then a fit can be saved,
+  downloaded and reloaded, and the phase 5 server can return results to a
+  JavaScript front end.
+- **Progress and cancellation hooks in `qsp_fit()`**: a `callback`
+  argument called every k objective evaluations with the iteration, the
+  best objective and the parameters, which can return `FALSE` to stop.
+  The interface needs this to show progress and offer a Stop button. The
+  ensmallen methods run inside C++, so the callback has to be called from
+  the objective that C++ already calls back into R; check that a stop
+  request ends the C++ loop cleanly (an R condition caught in
+  `ensmallen_optim.cpp`, or a flag that makes later evaluations return
+  `fail_value`).
+- **Interrupt-safe long runs**: no `Sys.sleep`, no `mclapply` when
+  `parallel::detectCores()` reports one core or forking is unavailable.
+  The batch function in phase 0 of the sensitivity plan already goes
+  through `future.apply`, which falls back to sequential.
+
+Effort: small to medium. The validator is the largest part and needs care.
+
+### Phase 1: build the packages for WebAssembly
+
+- Use `rwasm` (r-wasm/rwasm, run in the `ghcr.io/r-wasm/webr` Docker image)
+  to build qspfit, r2sbml and, later, sundialr into a CRAN-like repository,
+  and publish it under the site, e.g. `qspfit.org/repo/`.
+- **r2sbml is the risk.** libSBML must cross-compile with Emscripten,
+  against webR's libxml2. Its `Makevars` currently hard-codes absolute
+  paths to a local `libsbml-install` and to `/usr/include/libxml2`, so it
+  needs a `configure` that finds a libSBML built for the target (or builds
+  the bundled source with `emcmake cmake`). Size: the native `r2sbml.so`
+  is 6.6 MB after stripping, which is a large but tolerable one-off
+  download. Fallbacks, in order:
+  1. Accept only `.R` model files on the site at first, and tell users to
+     convert SBML with r2sbml locally. Weakest UX, no new code.
+  2. Convert SBML in the browser with `libsbmljs` (an existing Emscripten
+     build of libSBML for JavaScript) and port r2sbml's code generation.
+     Duplicates r2sbml; avoid.
+  3. A small stateless server function that converts SBML to R and returns
+     the code, running r2sbml in a locked-down container (phase 5
+     measures, but no user code runs there, only libSBML on untrusted XML).
+- Check the Fortran in deSolve (`lsoda`, `daspk`) behaves the same:
+  compare a WebAssembly run of the test suite with native output. Run
+  `testthat` inside webR in CI (webR runs under Node.js).
+- CI: a GitHub Actions workflow that rebuilds the WebAssembly repository
+  when qspfit or r2sbml is tagged, and runs the test suite in Node.
+
+Effort: medium if libSBML compiles cleanly, large if it does not.
+**Start with this**: a day spent trying `rwasm` on r2sbml tells you
+whether the plan below holds.
+
+### Phase 2: the web application (in-browser)
+
+**Interface framework.** Two choices:
+
+- **Shinylive**: write a normal Shiny app in R and export it with
+  `shinylive::export()` into static files that run Shiny itself under
+  webR. Fastest to build, all in R, and the code is reusable on a Shiny
+  server in phase 5 unchanged. Downsides: first load downloads R and the
+  packages (tens of MB; cached after the first visit), and a long fit
+  freezes the interface unless it runs in chunks, because Shiny and the
+  computation share one R process.
+- **A JavaScript front end (React, Svelte or plain JS) calling webR
+  directly**, with webR in a Web Worker. More work, but the UI stays
+  responsive during a fit, can show progress from the callback, and can
+  run a second webR worker for a second job.
+
+Recommendation: **Shinylive for the first version**; move to a JavaScript
+front end only if the frozen-UI problem bites, which it will for fits
+longer than a few seconds. To soften it in Shinylive, run fits in steps
+(e.g. `max_eval` chunks restarted from the best point) and update the plot
+between steps.
+
+**Pages and workflow:**
+
+1. **Model.** Upload `.R` (or SBML, if phase 1 worked) or pick an example
+   model (the r2sbml examples). Show the result of the validator, then
+   the states, parameters, constants and outputs as editable tables, and
+   whether it is an ODE or a DAE.
+2. **Simulate.** Times, parameter and initial-condition overrides,
+   doses (a table that becomes `events`), solver and tolerances. Plot
+   states and outputs (plotly, log axes, choose variables); download CSV.
+3. **Data.** Upload CSV in long or wide format (`prepare_data()`'s
+   formats); show how it was parsed, which names match model variables,
+   and which don't. Later, NONMEM-style and PEtab files once
+   `read_nonmem()` / `read_petab()` exist.
+4. **Fit.** Choose parameters to estimate with start, lower, upper and
+   scale; the optimizer (`optimizers()`) and its controls; the error
+   model. Show progress (objective against evaluations) and a Stop
+   button. Results: the `summary()` table, observed against predicted,
+   residuals, and the correlation matrix.
+5. **Later pages**, as the package gains them: local sensitivity and
+   identifiability, global sensitivity, virtual populations.
+
+**Reproducibility:** every page has "Download R script", which writes the
+qspfit calls for what the user did (model file, values, data, fit
+settings), so the result can be reproduced in R and cited. Also "Save
+session" and "Load session", as a JSON or zip file kept on the user's
+machine. That is the persistence model: nothing stored on the server.
+
+**Example gallery:** a few models with data that load in one click, for
+first-time visitors and as end-to-end tests.
+
+Effort: medium. Mostly Shiny work; the package does the computation.
+
+### Phase 3: hosting qspfit.org
+
+- **Domain.** Register `qspfit.org` (check it is available; about
+  $10–15 a year) with a registrar that supports DNSSEC.
+- **Static hosting**: GitHub Pages, Cloudflare Pages or Netlify, all free
+  at this scale, with HTTPS from Let's Encrypt or the host.
+  - webR needs `SharedArrayBuffer` for its fastest communication channel,
+    which needs the response headers
+    `Cross-Origin-Opener-Policy: same-origin` and
+    `Cross-Origin-Embedder-Policy: require-corp`. GitHub Pages cannot set
+    headers (webR then falls back to a slower channel); Cloudflare Pages
+    and Netlify can, through a `_headers` file. **So prefer Cloudflare
+    Pages or Netlify.**
+  - Serve the `.wasm` and `.data` files with long cache lifetimes and
+    content hashes in the file names, so returning visitors load fast.
+- **Site layout**:
+  - `qspfit.org/`: landing page;
+  - `/app/`: the application;
+  - `/docs/`: the pkgdown reference and vignettes (pkgdown builds this from
+    the package; add `_pkgdown.yml`);
+  - `/repo/`: the WebAssembly package repository.
+- **Deployment**: a GitHub Actions workflow builds pkgdown, the
+  WebAssembly repository and the Shinylive export, and deploys on a tag.
+  Keep the app pinned to a released package version, so the site changes
+  only on purpose.
+- **Privacy**: say plainly on the site that models and data never leave
+  the browser. If analytics are wanted, use a cookieless, aggregate tool
+  (Plausible, Cloudflare Web Analytics) so no cookie banner is needed.
+  Check that the app makes no network requests after loading, except for
+  package downloads from `/repo/`; a test can assert this.
+
+Effort: small.
+
+### Phase 4: testing and launch
+
+- **End-to-end browser tests** (Playwright): load the app, load an
+  example, simulate, fit, download the R script, and run the script in
+  native R to check it gives the same estimates.
+- **Browser support**: current Chrome, Firefox and Safari on desktop.
+  Mobile Safari has tighter memory limits; warn on small screens rather
+  than support them.
+- **Performance budget**: measure first-load size and time to first
+  simulation on an ordinary connection. Target under 20 s on first load
+  and a couple of seconds on later loads.
+- **Limits**: cap the work per run (states × times × evaluations) and show
+  the estimated run time before a long fit, so a user does not freeze
+  their tab without warning.
+- **Licensing**: qspfit is GPL (>= 2) and r2sbml bundles libSBML (LGPL).
+  Serving WebAssembly builds counts as distribution, so link the source of
+  everything shipped (qspfit, r2sbml, the webR build) from the site.
+- **Disclaimer**: research use, not validated for regulatory submissions.
+
+Effort: small to medium.
+
+### Phase 5 (later, optional): server-side computation
+
+Only if users need runs too large for a browser. Same app (the Shinylive
+code runs on a Shiny server), or a `plumber` API that the JavaScript
+front end calls.
+
+- **Job model**: the browser submits a job (model code, data, settings as
+  JSON), gets an id, polls or listens on a WebSocket for progress, and
+  downloads the result. A queue (Redis plus a worker pool, or a managed
+  queue) and a results store with automatic deletion after, say, 7 days.
+- **Isolation**: each job in a fresh container that:
+  - runs under gVisor or a Firecracker microVM (plain Docker is not
+    enough for hostile code);
+  - has no network and a read-only root file system, writing only to a
+    small scratch directory;
+  - runs as an unprivileged user with a seccomp profile;
+  - has CPU, memory, process-count and wall-clock limits, and is
+    destroyed afterwards.
+
+  Plus the phase 0 validator in front. Never run jobs on the machine that
+  serves the site or holds any secrets. Services that already provide
+  isolated per-job execution (Cloud Run jobs, Fly Machines, AWS Fargate
+  with gVisor-backed runtimes) remove some of this work.
+- **Abuse control**: accounts or at least sign-in (GitHub/ORCID), a
+  per-user compute quota, rate limits, and limits on upload size.
+- **Data handling**: if confidential pharma models are uploaded, users
+  will ask about retention, encryption at rest, where the data is held
+  and who can see it. Write a privacy policy before opening this tier.
+- **Cost**: on the order of $5–50 a month idle for a small setup, plus
+  compute per use; a quota keeps it bounded.
+- **Parallelism**: here `future::plan(multisession)` and the compiled
+  backend (mrgsolve/rxode2) pay off, which is what makes the tier worth
+  running.
+
+Effort: large, and ongoing (security updates, monitoring, costs).
+
+### Suggested order
+
+1. Try `rwasm` on qspfit and r2sbml (phase 1 risk check), a day or two.
+2. Phase 0 package changes: validator, `text =` input, progress callback,
+   serialisable results.
+3. Shinylive app with simulate and fit (phase 2), example gallery, R
+   script export.
+4. Hosting on Cloudflare Pages or Netlify, pkgdown site, CI (phase 3);
+   testing and launch (phase 4).
+5. Add sensitivity and virtual-population pages as those package features
+   land.
+6. Server tier (phase 5) only on demand.
+
+### Open questions
+
+- Who is the audience: people who don't use R (then the UI must be
+  complete and polished), or R users who want a quick look (then the
+  "Download R script" path matters most)?
+- Must SBML upload work on day one? If yes, the r2sbml WebAssembly build
+  (or the conversion service, fallback 3) is on the critical path.
+- Is there an institution or company behind the domain and the
+  disclaimer, or is it a personal project? That affects the privacy
+  policy and terms, and matters more once phase 5 stores user data.
