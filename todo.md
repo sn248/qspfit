@@ -663,7 +663,8 @@ single thread, and a few times slower than native R. Plan for about
   - Some models have no reactions at all: `sbmlsimple.xml` reports
     `reactions: 0` and is built from rules.
 
-  Requests for **r2sbml**:
+  Requests for **r2sbml** (copied to `../r2sbml/dev/qspfit-suggestions.md`,
+  in the r2sbml repo):
   1. `getReactionTable()` gains reactants and products with their
      stoichiometries (a list column, or a separate long table with
      reaction, species, role and stoichiometry), and the reaction's
