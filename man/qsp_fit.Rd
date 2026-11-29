@@ -24,7 +24,10 @@ qsp_fit(
 )
 }
 \arguments{
-\item{model}{A \code{qsp_model} from \code{\link[=qsp_model]{qsp_model()}}.}
+\item{model}{A \code{qsp_model} from \code{\link[=qsp_model]{qsp_model()}}, or a \code{\link[=qsp_problem]{qsp_problem()}}. When a
+\code{qsp_problem} is given it already carries the data, bounds, observables
+and conditions, so only \code{method}, \code{control}, \code{se}, \code{seed} and \code{trace}
+apply and the problem-defining arguments must be omitted.}
 
 \item{data}{Observed data; see the Data section.}
 

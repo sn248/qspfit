@@ -459,6 +459,15 @@ and `uncertainty()`.
 
 ### 2. `qsp_problem` — the structured container
 
+**Status: implemented** (`R/problem.R`). `qsp_problem()` is an S7 class with a
+custom constructor that runs `prepare_data()` / `resolve_observables()` /
+`prepare_conditions()` / `param_spec()` once and stores the prepared forms;
+`qsp_fit()` branches on `S7::S7_inherits(model, qsp_problem)` and both entry
+points share a `fit_problem()` core, so building from a model internally
+builds a problem (one validation path). Still to do: the mutating helpers of
+the "immutable once validated" bullet (change a bound, fix a parameter) and
+PEtab-style data aliases (§3).
+
 One validated object holding everything needed to fit: `model` (a
 `qsp_model`), `data` (canonical long form, §3), `conditions` (per
 experiment: `values` and `events`), `observables` (a named list of

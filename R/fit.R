@@ -69,7 +69,10 @@
 #' `"pso"`) by a local polish (`"nelder-mead"`, `"bobyqa"`). With more than
 #' one method, `control` may be a list of control lists named by method.
 #'
-#' @param model A `qsp_model` from [qsp_model()].
+#' @param model A `qsp_model` from [qsp_model()], or a [qsp_problem()]. When a
+#'   `qsp_problem` is given it already carries the data, bounds, observables
+#'   and conditions, so only `method`, `control`, `se`, `seed` and `trace`
+#'   apply and the problem-defining arguments must be omitted.
 #' @param data Observed data; see the Data section.
 #' @param start Named numeric vector of start values for the quantities to
 #'   estimate (parameters or initial conditions of states), or a character
@@ -129,19 +132,41 @@ qsp_fit <- function(model, data, start, lower = NULL, upper = NULL,
                     error = c("ls", "log", "relative"), observables = list(),
                     conditions = NULL, t0 = 0, sim = list(), se = TRUE,
                     seed = NULL, trace = FALSE) {
-  check_model(model)
   call <- match.call()
-  data <- prepare_data(data, model, names(observables))
-  observables <- resolve_observables(observables, data, model)
-  obs_pars <- observable_param_names(observables, model)
-  conditions <- prepare_conditions(conditions, data, model)
-  if (any(data$time < t0)) {
-    stop("Observations before `t0` = ", t0, ".", call. = FALSE)
-  }
-  if (!is.function(error)) error <- match.arg(error)
   method <- match.arg(method, optimizers(), several.ok = TRUE)
+  if (S7::S7_inherits(model, qsp_problem)) {
+    forbidden <- c(data = !missing(data), start = !missing(start),
+                   lower = !is.null(lower), upper = !is.null(upper),
+                   observables = length(observables) > 0L,
+                   conditions = !is.null(conditions))
+    if (any(forbidden)) {
+      stop("When `model` is a qsp_problem it already carries `",
+           paste(names(forbidden)[forbidden], collapse = "`, `"),
+           "`; set those in qsp_problem() instead.", call. = FALSE)
+    }
+    problem <- model
+  } else {
+    if (!is.function(error)) error <- match.arg(error)
+    problem <- qsp_problem(model, data, start, lower = lower, upper = upper,
+                           scale = scale, error = error,
+                           observables = observables, conditions = conditions,
+                           t0 = t0, sim = sim)
+  }
+  fit_problem(problem, method, control, se, seed, trace, call)
+}
 
-  spec <- param_spec(model, start, lower, upper, scale, extra = obs_pars)
+# The optimisation core, shared by both qsp_fit() entry points: given a
+# validated qsp_problem, run the optimizer(s) and assemble the qspfit result.
+fit_problem <- function(problem, method, control, se, seed, trace, call) {
+  model <- problem@model
+  data <- problem@data
+  conditions <- problem@conditions
+  observables <- problem@observables
+  obs_pars <- problem@obs_pars
+  spec <- problem@spec
+  error <- problem@error
+  t0 <- problem@t0
+  sim <- problem@sim
   if (!is.null(seed)) set.seed(seed)
 
   resid_fun <- make_residual_fun(model, data, conditions, error, t0, sim,
