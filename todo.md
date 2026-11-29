@@ -464,9 +464,12 @@ custom constructor that runs `prepare_data()` / `resolve_observables()` /
 `prepare_conditions()` / `param_spec()` once and stores the prepared forms;
 `qsp_fit()` branches on `S7::S7_inherits(model, qsp_problem)` and both entry
 points share a `fit_problem()` core, so building from a model internally
-builds a problem (one validation path). Still to do: the mutating helpers of
-the "immutable once validated" bullet (change a bound, fix a parameter) and
-PEtab-style data aliases (§3).
+builds a problem (one validation path). The "immutable once validated"
+mutating helpers now ship too: `set_bounds()`, `fix_parameters()` and
+`free_parameters()` each return a revalidated new problem, backed by a
+`fixed` property (named non-estimated values, model or observable parameters)
+that `qsp_fit()` folds into the residual. Still deferred: "swap a rate law"
+(model editing, needs r2sbml).
 
 One validated object holding everything needed to fit: `model` (a
 `qsp_model`), `data` (canonical long form, §3), `conditions` (per
@@ -503,14 +506,18 @@ constructor.
 
 ### 3. Data-frame conventions
 
+**Status: implemented** (the aliases and passthrough; censoring deferred).
+
 - `prepare_data()` accepts PEtab column names as aliases:
   `observableId` → `name`, `simulationConditionId` → `experiment`,
-  `measurement` → `value`.
-- Keep `replicateId` and `datasetId` through to `fit$data`, so `plot()`
-  can group by them.
+  `measurement` → `value`. **Done** — only applied when the target column is
+  absent, so explicit columns win.
+- Keep `replicateId` and `datasetId` through to `fit$data`. **Done** — carried
+  through long form and never treated as wide-form observation columns.
+  (Using them to group in `plot()` is a later `plot()` enhancement.)
 - Later: censoring. A `lloq` column (or PEtab's `censoring` extension)
   handled by the M3 method (likelihood of being below the limit). Needs
-  the likelihood objective from §1.
+  the likelihood objective from §1. **Still to do.**
 
 Effort: small.
 

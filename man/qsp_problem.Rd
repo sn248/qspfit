@@ -14,6 +14,7 @@ qsp_problem(
   error = c("ls", "log", "relative"),
   observables = list(),
   conditions = NULL,
+  fixed = NULL,
   t0 = 0,
   sim = list()
 )
@@ -38,6 +39,11 @@ one of \code{"ls"}, \code{"log"}, \code{"relative"}, or a function; see \code{\l
 they predict in \code{data}.}
 
 \item{conditions}{A list named by experiment; see \code{\link[=qsp_fit]{qsp_fit()}}.}
+
+\item{fixed}{Optional named numeric vector of parameters held fixed (not
+estimated) at the given values: model parameters/states or observable
+parameters. A name cannot be both in \code{start} and in \code{fixed}. Edit a built
+problem with \code{\link[=fix_parameters]{fix_parameters()}} / \code{\link[=free_parameters]{free_parameters()}} / \code{\link[=set_bounds]{set_bounds()}}.}
 
 \item{t0}{Time of the initial state.}
 

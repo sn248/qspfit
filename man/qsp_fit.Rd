@@ -16,6 +16,7 @@ qsp_fit(
   error = c("ls", "log", "relative"),
   observables = list(),
   conditions = NULL,
+  fixed = NULL,
   t0 = 0,
   sim = list(),
   se = TRUE,
@@ -64,6 +65,9 @@ model; when any observable has a noise model the objective becomes a
 sum of squares, and \code{error} and \code{weight} do not apply.}
 
 \item{conditions}{Per-experiment settings; see the Experiments section.}
+
+\item{fixed}{Optional named numeric vector of parameters held fixed at the
+given values instead of estimated; see \code{\link[=qsp_problem]{qsp_problem()}}.}
 
 \item{t0}{Time of the initial conditions.}
 

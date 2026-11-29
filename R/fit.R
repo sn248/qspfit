@@ -100,6 +100,8 @@
 #'   -2 log-likelihood (with the noise parameters estimated) rather than a
 #'   sum of squares, and `error` and `weight` do not apply.
 #' @param conditions Per-experiment settings; see the Experiments section.
+#' @param fixed Optional named numeric vector of parameters held fixed at the
+#'   given values instead of estimated; see [qsp_problem()].
 #' @param t0 Time of the initial conditions.
 #' @param sim List of further arguments for [qsp_simulate()] used in every
 #'   simulation, e.g. `list(method = "lsoda", rtol = 1e-8)`.
@@ -130,15 +132,16 @@
 qsp_fit <- function(model, data, start, lower = NULL, upper = NULL,
                     scale = "log", method = "cmaes", control = list(),
                     error = c("ls", "log", "relative"), observables = list(),
-                    conditions = NULL, t0 = 0, sim = list(), se = TRUE,
-                    seed = NULL, trace = FALSE) {
+                    conditions = NULL, fixed = NULL, t0 = 0, sim = list(),
+                    se = TRUE, seed = NULL, trace = FALSE) {
   call <- match.call()
   method <- match.arg(method, optimizers(), several.ok = TRUE)
   if (S7::S7_inherits(model, qsp_problem)) {
     forbidden <- c(data = !missing(data), start = !missing(start),
                    lower = !is.null(lower), upper = !is.null(upper),
                    observables = length(observables) > 0L,
-                   conditions = !is.null(conditions))
+                   conditions = !is.null(conditions),
+                   fixed = !is.null(fixed))
     if (any(forbidden)) {
       stop("When `model` is a qsp_problem it already carries `",
            paste(names(forbidden)[forbidden], collapse = "`, `"),
@@ -150,7 +153,7 @@ qsp_fit <- function(model, data, start, lower = NULL, upper = NULL,
     problem <- qsp_problem(model, data, start, lower = lower, upper = upper,
                            scale = scale, error = error,
                            observables = observables, conditions = conditions,
-                           t0 = t0, sim = sim)
+                           fixed = fixed, t0 = t0, sim = sim)
   }
   fit_problem(problem, method, control, se, seed, trace, call)
 }
@@ -167,10 +170,11 @@ fit_problem <- function(problem, method, control, se, seed, trace, call) {
   error <- problem@error
   t0 <- problem@t0
   sim <- problem@sim
+  fixed <- problem@fixed
   if (!is.null(seed)) set.seed(seed)
 
   resid_fun <- make_residual_fun(model, data, conditions, error, t0, sim,
-                                 observables, obs_pars)
+                                 observables, obs_pars, fixed)
   tracker <- make_objective(spec, resid_fun, trace = trace)
 
   steps <- list()
@@ -375,7 +379,7 @@ z_bounds <- function(spec, init_range = 3) {
 # whole problem to the -2 log-likelihood `sum((rt / sigma)^2) + 2 sum(log
 # sigma)`, with the standard deviations estimated alongside the parameters.
 make_residual_fun <- function(model, data, conditions, error, t0, sim,
-                              observables, obs_pars) {
+                              observables, obs_pars, fixed = numeric(0)) {
   experiments <- names(conditions)
   rows <- split(seq_len(nrow(data)), factor(data$experiment, levels = experiments))
   obs <- data$value
@@ -424,6 +428,10 @@ make_residual_fun <- function(model, data, conditions, error, t0, sim,
   }
 
   function(theta) {
+    # Fixed parameters are not estimated; fold them in so model quantities are
+    # simulated with them and fixed observable parameters are available to the
+    # observables, exactly as the estimated ones are.
+    if (length(fixed)) theta <- c(theta, fixed)
     # Observable (and noise) parameters are estimated but are not model
     # quantities, so they are evaluated in the observable, not simulated.
     opv <- theta[intersect(obs_pars, names(theta))]

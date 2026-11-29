@@ -8,6 +8,20 @@ prepare_data <- function(data, model, observable_names = character(0)) {
     stop("`data` must be a data frame.", call. = FALSE)
   }
   data <- as.data.frame(data, stringsAsFactors = FALSE)
+  # Accept PEtab measurement-table column names as aliases, so a PEtab table
+  # can be fitted directly: observableId -> name, simulationConditionId ->
+  # experiment, measurement -> value. Only rename when the target is absent.
+  aliases <- c(observableId = "name", simulationConditionId = "experiment",
+               measurement = "value")
+  for (from in names(aliases)) {
+    to <- aliases[[from]]
+    if (from %in% names(data) && !to %in% names(data)) {
+      names(data)[names(data) == from] <- to
+    }
+  }
+  # Grouping ids carried through to fit$data (e.g. for plotting), never
+  # treated as observation columns.
+  passthrough <- c("replicateId", "datasetId")
   if (!"time" %in% names(data)) {
     stop("`data` must have a `time` column.", call. = FALSE)
   }
@@ -15,7 +29,8 @@ prepare_data <- function(data, model, observable_names = character(0)) {
   data$experiment <- as.character(data$experiment)
 
   if (!all(c("name", "value") %in% names(data))) {
-    obs_cols <- setdiff(names(data), c("time", "experiment", "weight"))
+    obs_cols <- setdiff(names(data), c("time", "experiment", "weight",
+                                       passthrough))
     if (!length(obs_cols)) {
       stop("`data` has no observation columns.", call. = FALSE)
     }
@@ -26,7 +41,8 @@ prepare_data <- function(data, model, observable_names = character(0)) {
   }
   if (!"weight" %in% names(data)) data$weight <- 1
 
-  data <- data[, c("experiment", "time", "name", "value", "weight")]
+  keep_extra <- intersect(passthrough, names(data))
+  data <- data[, c("experiment", "time", "name", "value", "weight", keep_extra)]
   data$name <- as.character(data$name)
   data$time <- as.numeric(data$time)
   data$value <- as.numeric(data$value)
