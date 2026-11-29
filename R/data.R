@@ -3,7 +3,7 @@
 # Long form: columns `time`, `name`, `value`, and optionally `weight` and
 # `experiment`. Wide form: a `time` column, an optional `experiment` column
 # and one column per observed variable.
-prepare_data <- function(data, model) {
+prepare_data <- function(data, model, observable_names = character(0)) {
   if (!is.data.frame(data)) {
     stop("`data` must be a data frame.", call. = FALSE)
   }
@@ -37,13 +37,14 @@ prepare_data <- function(data, model) {
     stop("Weights must be finite and non-negative.", call. = FALSE)
   }
 
-  observable <- c(names(model$init), model$outputs)
+  observable <- c(names(model$init), model$outputs, observable_names)
   unknown <- setdiff(unique(data$name), observable)
   if (length(unknown)) {
-    stop("Observed variables not in the model: ",
+    stop("Observed variables not in the model and without an observable: ",
          paste(unknown, collapse = ", "),
          ". The model's states and outputs are: ",
-         paste(observable, collapse = ", "), call. = FALSE)
+         paste(c(names(model$init), model$outputs), collapse = ", "),
+         ". Map other names with `observables`.", call. = FALSE)
   }
 
   data <- data[order(data$experiment, data$time, data$name), , drop = FALSE]

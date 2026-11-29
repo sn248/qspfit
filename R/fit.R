@@ -84,6 +84,15 @@
 #'   `sqrt(w) * (log(obs) - log(pred))`; `"relative"`,
 #'   `sqrt(w) * (obs - pred) / obs`. Or a function `(obs, pred, data)`
 #'   returning the residual vector.
+#' @param observables Named list of [qsp_observable()]s, named by the `name`
+#'   they predict in `data`. An observable maps the model's states and
+#'   outputs to an observed quantity by a formula, e.g.
+#'   `list(total = qsp_observable(~ ES + P))`, and may introduce extra
+#'   parameters (such as a scale factor) that are estimated alongside the
+#'   model's; give them start values in `start`. A `name` without an
+#'   observable is predicted by the identically named state or output, so
+#'   calls that do not use `observables` are unchanged. Per-observable
+#'   `transform` and `noise` are not yet applied (use `error`).
 #' @param conditions Per-experiment settings; see the Experiments section.
 #' @param t0 Time of the initial conditions.
 #' @param sim List of further arguments for [qsp_simulate()] used in every
@@ -114,12 +123,14 @@
 #' @export
 qsp_fit <- function(model, data, start, lower = NULL, upper = NULL,
                     scale = "log", method = "cmaes", control = list(),
-                    error = c("ls", "log", "relative"), conditions = NULL,
-                    t0 = 0, sim = list(), se = TRUE, seed = NULL,
-                    trace = FALSE) {
+                    error = c("ls", "log", "relative"), observables = list(),
+                    conditions = NULL, t0 = 0, sim = list(), se = TRUE,
+                    seed = NULL, trace = FALSE) {
   check_model(model)
   call <- match.call()
-  data <- prepare_data(data, model)
+  data <- prepare_data(data, model, names(observables))
+  observables <- resolve_observables(observables, data, model)
+  obs_pars <- observable_param_names(observables, model)
   conditions <- prepare_conditions(conditions, data, model)
   if (any(data$time < t0)) {
     stop("Observations before `t0` = ", t0, ".", call. = FALSE)
@@ -127,10 +138,11 @@ qsp_fit <- function(model, data, start, lower = NULL, upper = NULL,
   if (!is.function(error)) error <- match.arg(error)
   method <- match.arg(method, optimizers(), several.ok = TRUE)
 
-  spec <- param_spec(model, start, lower, upper, scale)
+  spec <- param_spec(model, start, lower, upper, scale, extra = obs_pars)
   if (!is.null(seed)) set.seed(seed)
 
-  resid_fun <- make_residual_fun(model, data, conditions, error, t0, sim)
+  resid_fun <- make_residual_fun(model, data, conditions, error, t0, sim,
+                                 observables, obs_pars)
   tracker <- make_objective(spec, resid_fun, trace = trace)
 
   steps <- list()
@@ -205,7 +217,7 @@ ensmallen_methods <- function() c("cmaes", "sa", "de", "cne", "pso", "spsa")
 # ---------------------------------------------------------------------------
 # Parameters
 
-param_spec <- function(model, start, lower, upper, scale) {
+param_spec <- function(model, start, lower, upper, scale, extra = character(0)) {
   if (is.character(start)) {
     vals <- c(model$parameters, model$init)
     missing_names <- setdiff(start, names(vals))
@@ -222,7 +234,15 @@ param_spec <- function(model, start, lower, upper, scale) {
   if (anyDuplicated(names(start))) {
     stop("`start` has duplicated names.", call. = FALSE)
   }
-  apply_values(model, start) # checks the names
+  # Model quantities are checked by apply_values; observable parameters
+  # (`extra`) are allowed names but still need start values.
+  model_names <- setdiff(names(start), extra)
+  if (length(model_names)) apply_values(model, start[model_names])
+  missing_extra <- setdiff(extra, names(start))
+  if (length(missing_extra)) {
+    stop("Observable parameter(s) need a start value in `start`: ",
+         paste(missing_extra, collapse = ", "), call. = FALSE)
+  }
   nm <- names(start)
   p <- length(start)
 
@@ -316,7 +336,8 @@ z_bounds <- function(spec, init_range = 3) {
 # ---------------------------------------------------------------------------
 # Objective
 
-make_residual_fun <- function(model, data, conditions, error, t0, sim) {
+make_residual_fun <- function(model, data, conditions, error, t0, sim,
+                              observables, obs_pars) {
   experiments <- names(conditions)
   rows <- split(seq_len(nrow(data)), factor(data$experiment, levels = experiments))
   obs <- data$value
@@ -337,8 +358,12 @@ make_residual_fun <- function(model, data, conditions, error, t0, sim) {
       cond <- conditions[[ex]]
       values <- theta
       if (!is.null(cond$values)) values[names(cond$values)] <- cond$values
+      # Observable parameters are estimated but are not model quantities, so
+      # they are evaluated in the observable, not passed to the simulation.
+      opv <- values[intersect(obs_pars, names(values))]
+      sim_values <- values[setdiff(names(values), obs_pars)]
       times <- sort(unique(c(t0, data$time[idx])))
-      args <- c(list(model = model, times = times, values = values),
+      args <- c(list(model = model, times = times, values = sim_values),
                 cond[setdiff(names(cond), "values")], sim)
       # A failed integration is not an error here, only a bad point: its
       # warnings and the integrator's console messages are suppressed.
@@ -350,8 +375,10 @@ make_residual_fun <- function(model, data, conditions, error, t0, sim) {
       if (is.null(out) || nrow(out) < length(times)) return(NULL)
       tpos <- match(data$time[idx], out$time)
       for (nm in unique(data$name[idx])) {
-        sel <- idx[data$name[idx] == nm]
-        pred[sel] <- out[[nm]][tpos[data$name[idx] == nm]]
+        these <- data$name[idx] == nm
+        pred[idx[these]] <-
+          eval_observable(observables[[nm]], out[tpos[these], , drop = FALSE],
+                          opv)
       }
     }
     if (any(!is.finite(pred))) return(NULL)

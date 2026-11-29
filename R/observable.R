@@ -119,6 +119,56 @@ apply_transform <- function(x, transform) {
     stop("Unknown transform: ", transform, call. = FALSE))
 }
 
+# Resolve the user's `observables` into one observable per observed name:
+# the supplied observable, or an identity observable for names without one.
+# Validates the list and guards the not-yet-wired features.
+resolve_observables <- function(observables, data, model) {
+  if (is.null(observables)) observables <- list()
+  if (!is.list(observables) ||
+      (length(observables) && is.null(names(observables)))) {
+    stop("`observables` must be a named list of qsp_observable objects.",
+         call. = FALSE)
+  }
+  bad <- !vapply(observables, function(o) S7::S7_inherits(o, qsp_observable),
+                 logical(1))
+  if (any(bad)) {
+    stop("`observables` must all be qsp_observable objects (see ",
+         "qsp_observable()); not: ",
+         paste(names(observables)[bad], collapse = ", "), call. = FALSE)
+  }
+  data_names <- unique(data$name)
+  unknown <- setdiff(names(observables), data_names)
+  if (length(unknown)) {
+    stop("`observables` names quantities not in the data: ",
+         paste(unknown, collapse = ", "), call. = FALSE)
+  }
+  out <- lapply(data_names, function(nm) {
+    o <- observables[[nm]]
+    if (is.null(o)) identity_observable(nm) else o
+  })
+  names(out) <- data_names
+
+  # Transforms and noise models are defined on the object but not yet wired
+  # into the objective; that is the next increment.
+  not_lin <- vapply(out, function(o) !identical(o@transform, "lin"),
+                    logical(1))
+  with_noise <- vapply(out, function(o) !is.null(o@noise), logical(1))
+  if (any(not_lin) || any(with_noise)) {
+    stop("Per-observable `transform` and `noise` are not wired into the ",
+         "objective yet; use qsp_fit(error = ...) for now. (Coming next.)",
+         call. = FALSE)
+  }
+  out
+}
+
+# The observable parameters across all observables: names used in the
+# formulae that are not model states or outputs, hence estimated.
+observable_param_names <- function(observables, model) {
+  model_vars <- c(names(model$init), model$outputs)
+  x <- unique(unlist(lapply(observables, observable_parameters, model_vars)))
+  if (is.null(x)) character(0) else x
+}
+
 S7::method(print, qsp_observable) <- function(x, ...) {
   f <- paste(deparse(x@formula), collapse = " ")
   tr <- if (x@transform == "lin") "" else paste0(", transform = ", x@transform)

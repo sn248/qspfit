@@ -14,6 +14,7 @@ qsp_fit(
   method = "cmaes",
   control = list(),
   error = c("ls", "log", "relative"),
+  observables = list(),
   conditions = NULL,
   t0 = 0,
   sim = list(),
@@ -45,6 +46,16 @@ vector.}
 \code{sqrt(w) * (log(obs) - log(pred))}; \code{"relative"},
 \code{sqrt(w) * (obs - pred) / obs}. Or a function \verb{(obs, pred, data)}
 returning the residual vector.}
+
+\item{observables}{Named list of \code{\link[=qsp_observable]{qsp_observable()}}s, named by the \code{name}
+they predict in \code{data}. An observable maps the model's states and
+outputs to an observed quantity by a formula, e.g.
+\code{list(total = qsp_observable(~ ES + P))}, and may introduce extra
+parameters (such as a scale factor) that are estimated alongside the
+model's; give them start values in \code{start}. A \code{name} without an
+observable is predicted by the identically named state or output, so
+calls that do not use \code{observables} are unchanged. Per-observable
+\code{transform} and \code{noise} are not yet applied (use \code{error}).}
 
 \item{conditions}{Per-experiment settings; see the Experiments section.}
 
