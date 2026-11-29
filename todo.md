@@ -621,7 +621,20 @@ single thread, and a few times slower than native R. Plan for about
   constructs outright. Add a `trust = FALSE` argument that skips the check
   for hand-written models on the user's own machine. Test it on every
   r2sbml example model, which must pass, and on a set of hostile files,
-  which must fail. On the website this guards against honest mistakes; in
+  which must fail.
+
+  - **The `R-reactions` layout (r2sbml 0.3.0) needs more than the `"R"`
+    allowlist above.** Its generated `massBalances()` uses `matrix()` /
+    `%*%` and, for each reaction, `eval(r2sbml_reactions[["id"]]$rate)` —
+    i.e. `quote()`d rate expressions evaluated at run time. The allowlist as
+    scoped here (written against `format = "R"` only) has neither `%*%`,
+    `matrix()`, `quote()` nor `eval()`, and a blanket `eval` ban is what
+    keeps `eval(parse(...))` out. Decide before writing the validator:
+    either (a) allow `%*%`, `matrix()`, `quote()` and a *narrow* `eval()`
+    that only evaluates a stored rate quote from `r2sbml_reactions`, or
+    (b) have qspfit load the reactions/`r2sbml_S` as data and evaluate the
+    rate quotes itself (preferred — no `eval` in the model file, and it is
+    the same path `set_rate()` and `knockout` rebuild through below). On the website this guards against honest mistakes; in
   phase 5 it is one layer of defence, not the only one.
 - **Read models from text as well as from files**:
   `qsp_model(text = ...)`, or a `connection`. In a browser the upload is a
@@ -664,22 +677,29 @@ single thread, and a few times slower than native R. Plan for about
     `reactions: 0` and is built from rules.
 
   Requests for **r2sbml** (copied to `../r2sbml/dev/qspfit-suggestions.md`,
-  in the r2sbml repo):
-  1. `getReactionTable()` gains reactants and products with their
-     stoichiometries (a list column, or a separate long table with
-     reaction, species, role and stoichiometry), and the reaction's
-     compartment and local parameters.
-  2. `convertReactions(format = "R")` writes the reactions as data instead
-     of copying them into the ODEs, e.g.
-     `reactions <- list(binding = list(eq = "E + S <-> ES", rate =
-     quote(kon * E * S - koff * ES)), ...)` plus a stoichiometry matrix,
-     and writes `massBalances` as `S %*% rates`. Old-style files (rates
-     inlined) must still load.
-  3. A writer for edited models: SBML back out with changed rate laws,
-     parameter values and removed reactions, so the site can export what
-     the user edited.
+  in the r2sbml repo) — **all three now shipped in r2sbml 0.3.0, on CRAN and
+  GitHub. Re-checked 2026-11-29 with 0.3.0 installed:**
+  1. **Done** (0.2.0). `getReactionStoichiometry(getModel(f))` returns a long
+     table (reaction, species, role ∈ reactant/product/modifier,
+     stoichiometry); `getReactionParameters()` returns the promoted local
+     params; `getReactionTable()` gained a `Compartment` column.
+  2. **Done** (released in 0.3.0). `convertReactions(f, out, format =
+     "R-reactions")` writes the reactions as data: `r2sbml_reactions` (each
+     with `eq`, `reversible`, `rate = quote(...)`), the stoichiometry matrix
+     `r2sbml_S` (states × reactions, dimnamed), and a `massBalances()` that
+     rebuilds the RHS as `S %*% rates` with per-species `/compartment`
+     scaling. Plain `format = "R"` still emits the old inlined layout, so
+     old-style files still load.
+  3. **Done** (0.2.0, extended in 0.3.0). The editing API —
+     `setParameterValue()`, `setRateLaw()`, `removeReaction()`,
+     `setSpeciesIC()`, `setCompartmentSize()`, `copyModel()`, `writeSBML()`.
+     0.3.0 adds `addReaction()`/`addSpecies()`/`addCompartment()`/
+     `addParameter()`/`addRateRule()`/`addAssignmentRule()` (with matching
+     `remove*`), so adding reactions works now, and the `reversible` flag in
+     the data contract gives the on/off toggle (was removal-only before).
 
-  Changes in **qspfit**:
+  Changes in **qspfit** (the r2sbml side is finished; this is now the whole
+  of the remaining reactions work):
   - `qsp_model()` stores `model$reactions` (id, reactants, products,
     stoichiometry, reversible, rate expression, the parameters it uses)
     and the stoichiometry matrix, and builds the right-hand side itself
@@ -694,7 +714,8 @@ single thread, and a few times slower than native R. Plan for about
     same way.
 
 Effort: small to medium. The validator is the largest part and needs care.
-The reactions work adds medium, most of it in r2sbml.
+The reactions work is now qspfit-only — the r2sbml half (requests 1–3) shipped
+in 0.3.0 — so it is lighter than when first scoped.
 
 ### Phase 1: build the packages for WebAssembly
 
