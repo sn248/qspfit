@@ -22,6 +22,7 @@ Imports:
     graphics,
     r2sbml,
     Rcpp (>= 1.0.0),
+    S7,
     stats,
     utils
 LinkingTo:
