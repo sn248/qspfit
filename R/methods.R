@@ -96,10 +96,28 @@ predict.qspfit <- function(object, times = NULL, experiment = NULL, ...) {
     times <- seq(object$t0, tmax, length.out = 201)
   }
   values <- object$par
+  # Observable parameters (e.g. an assay gain) are not model quantities, so
+  # they are evaluated in the observable, not passed to the simulator.
+  values <- values[setdiff(names(values), object$obs_pars)]
   if (!is.null(cond$values)) values[names(cond$values)] <- cond$values
   args <- c(list(model = object$model, times = times, values = values),
             cond[setdiff(names(cond), "values")], object$sim, list(...))
-  do.call(qsp_simulate, args)
+  sim <- do.call(qsp_simulate, args)
+  add_observable_columns(sim, object)
+}
+
+# Append one column per observed `name` to a simulation data frame, holding
+# that observable's prediction: `s[[nm]]` then works for composite or
+# transformed observables (e.g. `total = ~ ES + P`), not just states and
+# outputs. Identity observables reproduce the existing column.
+add_observable_columns <- function(sim, object) {
+  observables <- object$observables
+  if (is.null(observables)) return(sim)
+  opv <- object$par[intersect(object$obs_pars, names(object$par))]
+  for (nm in names(observables)) {
+    sim[[nm]] <- eval_observable(observables[[nm]], sim, opv)
+  }
+  sim
 }
 
 #' @rdname qspfit-methods

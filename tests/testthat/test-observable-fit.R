@@ -24,6 +24,28 @@ test_that("a composite observable recovers the parameters", {
                  method = c("cmaes", "nelder-mead"), error = "log",
                  seed = 1, se = FALSE)
   expect_equal(coef(fit), truth, tolerance = 1e-2)
+  # predict()/plot() can recover the composite observable's curve.
+  p <- stats::predict(fit, times = times)
+  expect_true("total" %in% names(p))
+  expect_equal(p$total, p$ES + p$P)
+  expect_silent({
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off())
+    plot(fit)
+  })
+})
+
+test_that("predict() applies an observable's parameters", {
+  scale_true <- 2.5
+  sim <- qsp_simulate(mo, c(0, times), values = truth)[-1, ]
+  d <- data.frame(time = times, Pobs = scale_true * sim$P)
+  fit <- qsp_fit(mo, d, start = c(start, scale_P = 1),
+                 observables = list(Pobs = qsp_observable(~ scale_P * P)),
+                 method = c("cmaes", "nelder-mead"), error = "log",
+                 seed = 1, se = FALSE)
+  p <- stats::predict(fit, times = times)
+  expect_true("Pobs" %in% names(p))
+  expect_equal(p$Pobs, coef(fit)[["scale_P"]] * p$P)
 })
 
 test_that("an estimated scale factor is recovered alongside the parameters", {
