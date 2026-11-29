@@ -351,30 +351,53 @@ own validation on a synthetic target with a known answer.
   `Suggests` for faceted band plots. Faceting VPCs in base graphics is
   awkward; ggplot2 as an optional dependency is probably worth it here.
 
-## Observed data and experiment input: PEtab and NONMEM-style datasets
+## Observed data, model output and experiment input: a structured problem format
 
-Scoped 2026-11-18 from reading `R/data.R` and `R/fit.R`, with no
-prototype. `yaml` is installed (needed as `Suggests` for PEtab); TSV
-tables can be read with `utils::read.delim`, so no other dependency is
-needed.
+Scoped 2026-11-18, reframed 2026-11-29 (two general pillars; S7 for the
+containers). From reading `R/data.R`, `R/fit.R` and `R/simulate.R`, with no
+prototype. `yaml` is installed (needed as `Suggests` for PEtab); TSV tables
+read with `utils::read.delim`; `S7` is a candidate dependency (see "S7 or
+S3?" below). No other dependency is needed.
 
 Today `qsp_fit()` takes a long or wide data frame (`experiment`, `time`,
 `name`, `value`, `weight`) and a `conditions` list keyed by experiment,
-whose entries hold `values` overrides and `events`. The plan keeps that as
-the internal format and adds two standard inputs that map onto it:
+whose entries hold `values` overrides and `events`, plus start values and
+bounds as separate arguments. Two things stop this generalising:
 
-- **PEtab**, the systems-biology standard for parameter estimation with
-  SBML models (AMICI/pyPESTO, Data2Dynamics, COPASI, dMod);
-- **NONMEM-style event datasets** (`ID`, `TIME`, `DV`, `AMT`, `CMT`,
-  `EVID`, ...), which pharmacometricians bring and which rxode2 and
-  mrgsolve read natively.
+- an observed `name` must *be* a model state or assignment-rule output
+  (`prepare_data()`, `data.R:40-47`): no `scale * P + offset`, no `A + B`,
+  no "the assay reads total bound"; the measurement's `name` and the model
+  output are forced to be the same string;
+- there is no single object that binds model + data + conditions +
+  observables + parameter spec, so the "what to fit" problem is scattered
+  across `qsp_fit()`'s 14 arguments, and every reader and the website has to
+  assemble those pieces loosely.
+
+The plan keeps the long data frame as the on-disk measurement format and
+adds **two general pillars**, with everything else a consumer of them:
+
+1. **`qsp_observable()` — the output↔observation mapping** (§1). A formula
+   over states/outputs (plus observable parameters), a transform and a noise
+   model. The one part that adds capability, and the only thing that
+   decouples a measurement's `name` from a model internal.
+2. **`qsp_problem` — the structured container** (§2). One validated object
+   holding model, data, conditions, observables and the parameter spec.
+   `qsp_fit(problem, ...)` fits it. The readers (§4 NONMEM, §5 PEtab) and
+   qspfit.org all *produce* a `qsp_problem`; they are not separate formats.
+
+The output counterpart is **plain-data result objects** (§6): `qspfit` and
+simulation results serialisable to JSON and back, so a fit is the same
+structured thing whether built in R or returned by the website.
+
+The containers are a good fit for **S7** (typed, validated properties); the
+"S7 or S3?" decision is recorded below.
 
 | PEtab table | Maps to in qspfit |
 | --- | --- |
 | measurements (`observableId`, `simulationConditionId`, `time`, `measurement`, `noiseParameters`, `replicateId`) | `data` (`name`, `experiment`, `time`, `value`, and `weight` or noise) |
 | conditions (`conditionId`, plus one column per parameter, species or compartment) | `conditions[[id]]$values` |
-| observables (`observableFormula`, `observableTransformation`, `noiseFormula`, `noiseDistribution`) | **missing**: phase 1 below |
-| parameters (`parameterScale`, `lowerBound`, `upperBound`, `nominalValue`, `estimate`) | `start`, `lower`, `upper`, `scale`, and fixed values |
+| observables (`observableFormula`, `observableTransformation`, `noiseFormula`, `noiseDistribution`) | `qsp_observable()` (§1) |
+| parameters (`parameterScale`, `lowerBound`, `upperBound`, `nominalValue`, `estimate`) | `qsp_problem` fields: `start`, `lower`, `upper`, `scale`, fixed values |
 
 ### 1. Observables and noise models (prerequisite)
 
@@ -416,7 +439,8 @@ top of it.
   `weight = 1 / sigma^2`. Error if a data row has both a non-default
   `weight` and an observable with a noise model.
 - **Interaction with sensitivity analysis.** The residual Jacobian that
-  local sensitivity and identifiability will reuse (section 1 above) must
+  local sensitivity and identifiability will reuse (the sensitivity
+  analysis section above) must
   go through the observable formula and transformation. Do this phase
   before that code is written, or factor the Jacobian so the observable is
   a separate chain-rule step.
@@ -433,7 +457,42 @@ top of it.
 Effort: medium. Most of it is in `make_residual_fun()`, `make_objective()`
 and `uncertainty()`.
 
-### 2. Data-frame conventions
+### 2. `qsp_problem` — the structured container
+
+One validated object holding everything needed to fit: `model` (a
+`qsp_model`), `data` (canonical long form, §3), `conditions` (per
+experiment: `values` and `events`), `observables` (a named list of
+`qsp_observable`s, §1), and the parameter spec — `start`, `lower`, `upper`,
+`scale` and the fixed (non-estimated) values. Built from R, then fitted:
+
+```r
+prob <- qsp_problem(model, data, observables = ..., start = ..., ...)
+fit  <- qsp_fit(prob, method = "cmaes")
+```
+
+- **Why first, not a by-product of the PEtab reader.** It is the in-memory
+  format that hand-built problems, `read_nonmem()`, `read_petab()` and the
+  website all converge on. Defining it up front collapses `qsp_fit()`'s
+  signature to `(problem, method, control, se, seed, trace)`, gives one
+  thing to validate, `print()` and round-trip, and turns the readers into
+  "produce a `qsp_problem`" instead of returning a loose `list(data,
+  conditions)`.
+- **Validation in one place.** The names in `data`, `conditions`, the
+  observables and the parameter spec must agree with the model and with each
+  other: every observed `name` resolves to an observable; every observable
+  parameter is either in the model or in the parameter spec; conditions name
+  real experiments and real model quantities; bounds bracket the starts.
+  That is what `prepare_data()` / `prepare_conditions()` / `param_spec()`
+  check today, pulled into the constructor so it runs once, wherever the
+  problem came from.
+- **Immutable once validated.** Edits (change a bound, fix a parameter, swap
+  a rate law) go through small helpers that revalidate, so the website's
+  model-editing step cannot hand `qsp_fit()` an invalid problem.
+
+Effort: small to medium — mostly relocating existing checks behind a
+constructor.
+
+### 3. Data-frame conventions
 
 - `prepare_data()` accepts PEtab column names as aliases:
   `observableId` → `name`, `simulationConditionId` → `experiment`,
@@ -442,13 +501,13 @@ and `uncertainty()`.
   can group by them.
 - Later: censoring. A `lloq` column (or PEtab's `censoring` extension)
   handled by the M3 method (likelihood of being below the limit). Needs
-  the likelihood objective from phase 1.
+  the likelihood objective from §1.
 
 Effort: small.
 
-### 3. `read_nonmem(df, cmt = ..., covariates = NULL)`
+### 4. `read_nonmem(df, cmt = ..., covariates = NULL)`
 
-Returns `list(data, conditions)` ready for `qsp_fit()`, and later for
+Returns a `qsp_problem` (§2) ready for `qsp_fit()`, and later for
 `qsp_vpop()`.
 
 - Each `ID` becomes an `experiment`.
@@ -481,12 +540,9 @@ Returns `list(data, conditions)` ready for `qsp_fit()`, and later for
 
 Effort: small to medium.
 
-### 4. `read_petab(yaml)` returning a `qsp_problem`
+### 5. `read_petab(yaml)`
 
-`qsp_problem` holds `model`, `data`, `conditions`, `observables`, `start`,
-`lower`, `upper`, `scale` and fixed values. `qsp_fit(problem, method = ...)`
-fits it directly (dispatch on the first argument, or a
-`qsp_fit_problem()` wrapper; decide when writing it).
+Returns a `qsp_problem` (§2); `qsp_fit(problem, method = ...)` then fits it.
 
 - Target PEtab **v1** (`format_version: 1`); error on other versions.
 - Read `sbml_files` with `qsp_model()`. Only one model per problem.
@@ -520,7 +576,27 @@ fits it directly (dispatch on the first argument, or a
 
 Effort: medium, larger with preequilibration.
 
-### 5. `write_petab(problem_or_fit, dir)` (later)
+### 6. Plain-data result objects (the output counterpart)
+
+Make `qspfit` and simulation results serialisable to JSON (`jsonlite`) and
+back, without the closures they hold today (`model$rhs`, the stored
+`objective` function, environments). Then a fit is the same structured
+thing whether built in R or returned by the website, and can be saved,
+downloaded and reloaded. This is the output half of the structured format;
+the input half is `qsp_problem` (§2).
+
+- Split a `qspfit` into **data** (par, se, vcov, ci, steps, value, n_obs,
+  df, the `data` frame, the parameter spec, the error/observable spec) and
+  **re-derivable closures** (`objective`, the residual function), rebuilt on
+  demand from the problem + estimates rather than stored.
+- Round-trip test: `fromJSON(toJSON(fit))` reproduces `coef()`, `vcov()`,
+  `summary()` and `fitted()`.
+- Pairs naturally with `qsp_problem`, which is already the serialisable
+  description of what was fitted.
+
+Effort: small to medium — the work is deciding what is stored vs recomputed.
+
+### 7. `write_petab(problem_or_fit, dir)` (later)
 
 Write the tables and YAML from a `qsp_problem` or `qspfit`, so a problem
 built in R can be checked in AMICI/pyPESTO or COPASI. Validate the output
@@ -529,22 +605,65 @@ installed.
 
 ### Suggested order
 
-1. Observables and noise models (phase 1), before the sensitivity work's
-   Jacobian code, since both touch the residual function.
-2. Data-frame aliases (phase 2) and `read_nonmem()` (phase 3).
-3. `read_petab()` without preequilibration, then with it.
-4. Censoring (M3), `write_petab()`, infusions.
+1. `qsp_observable()` and the noise/likelihood objective (§1), before the
+   sensitivity work's Jacobian code, since both rewrite the residual
+   function.
+2. `qsp_problem` (§2) with S7, folding in the existing data / condition /
+   parameter checks; `qsp_fit(problem, ...)`.
+3. Canonical data schema and aliases (§3), then `read_nonmem()` (§4).
+4. `read_petab()` (§5) without preequilibration, then with it.
+5. Plain-data result objects (§6).
+6. Censoring (M3), `write_petab()` (§7), infusions.
+
+### S7 or S3?
+
+The open question was whether `qsp_fit(problem)` should dispatch on an S3
+class or use a separate function. With `qsp_problem` and `qsp_observable`
+now the two load-bearing structured objects, the sharper question is which
+object system *defines* them. **Use S7 for the new containers; keep the
+existing `qspfit` result class as S3 for now.**
+
+Checked 2026-11-29.
+[S7](https://cran.r-project.org/web/packages/S7/index.html) is on CRAN at
+1.0.0 and is as light as a dependency gets: R (>= 3.5.0) and `Imports:
+utils` only (`methods` is merely a `Suggests`), no packages added beyond
+base R, pure R — so it also runs in webR for qspfit.org.
+
+Why S7 for the containers:
+- **Typed, validated properties are exactly the job.** `qsp_problem` and
+  `qsp_observable` must be well-formed however they were built (by hand, by
+  a reader, by the website). S7's `new_class(..., properties, validator)`
+  runs the validator on construction *and* on every property change, so the
+  one-place validation in §2 is enforced by the type, not by remembering to
+  call `prepare_*()`.
+- **It coexists with the S3 already here.** S7 objects carry an S3 class
+  attribute, so base generics still find them, and S7 methods register on
+  base/S3 generics (`method(print, qsp_problem) <- ...`). The existing S3
+  `qspfit` methods in `methods.R` (print / summary / coef / vcov / fitted /
+  residuals / predict / plot) keep working untouched; nothing converts at
+  once.
+
+Why not convert everything:
+- The `qspfit` result class already has eight working S3 methods and no
+  validation pain; rewriting it buys little today. Leave it S3 — revisit
+  only if §6 (plain-data results) wants typed slots.
+
+Dispatch for `qsp_fit()`: keep it an ordinary function and branch on the
+first argument (`if (S7::S7_inherits(x, qsp_problem)) ...`) rather than
+making `qsp_fit` an S7 generic. There is one problem type, so a generic adds
+indirection without payoff; S7 generics stay available if a second problem
+type ever appears.
+
+Cost: one new `Imports: S7`, and two OO systems in the package. Both are
+mild — S7 is built to sit alongside S3, and the dependency is featherweight.
 
 ### Open questions
 
-- Is there a maintained R PEtab reader to reuse? I don't know of one;
-  check CRAN and GitHub before writing the reader.
-- Should `qsp_fit()` take a `qsp_problem` as its first argument (S3
-  dispatch on `model`), or should there be a separate function? Dispatch is
-  tidier but makes `qsp_fit()`'s signature harder to document.
+- Is there a maintained R PEtab reader to reuse? I don't know of one; check
+  CRAN and GitHub before writing the reader.
 - Which input do the first real users have: PEtab files from systems
-  biology, or NONMEM-style clinical data? That decides whether phase 3 or
-  4 comes first.
+  biology, or NONMEM-style clinical data? That decides whether §4 or §5
+  comes first.
 
 ## A website: qspfit.org
 
