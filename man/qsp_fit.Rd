@@ -54,8 +54,11 @@ outputs to an observed quantity by a formula, e.g.
 parameters (such as a scale factor) that are estimated alongside the
 model's; give them start values in \code{start}. A \code{name} without an
 observable is predicted by the identically named state or output, so
-calls that do not use \code{observables} are unchanged. Per-observable
-\code{transform} and \code{noise} are not yet applied (use \code{error}).}
+calls that do not use \code{observables} are unchanged. An observable may
+also set a \code{transform} (generalising \code{error = "log"}) and a \code{noise}
+model; when any observable has a noise model the objective becomes a
+-2 log-likelihood (with the noise parameters estimated) rather than a
+sum of squares, and \code{error} and \code{weight} do not apply.}
 
 \item{conditions}{Per-experiment settings; see the Experiments section.}
 

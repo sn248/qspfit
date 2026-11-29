@@ -29,8 +29,14 @@ summary.qspfit <- function(object, ...) {
     upper_95 = unname(object$ci[, "upper"]),
     scale = object$spec$scale,
     row.names = names(object$par))
-  structure(list(table = tab, value = object$value, n_obs = object$n_obs,
-                 df = object$df, sigma = sqrt(object$value / max(object$df, 1)),
+  type <- object$objective_type %||% "SSR"
+  lik <- identical(type, "-2 log-likelihood")
+  k <- nrow(tab)
+  structure(list(table = tab, value = object$value, objective_type = type,
+                 n_obs = object$n_obs, df = object$df,
+                 sigma = if (!lik) sqrt(object$value / max(object$df, 1)) else NA_real_,
+                 aic = if (lik) object$value + 2 * k else NA_real_,
+                 bic = if (lik) object$value + log(object$n_obs) * k else NA_real_,
                  steps = object$steps, error = object$error,
                  cor = if (!is.null(object$vcov)) stats::cov2cor(object$vcov)),
             class = "summary.qspfit")
@@ -41,9 +47,15 @@ print.summary.qspfit <- function(x, ...) {
   err <- if (is.function(x$error)) "custom" else x$error
   cat("QSP model fit (residual: ", err, ")\n\n", sep = "")
   print(signif(x$table[, 1:6], 4))
-  cat("\nObjective (SSR):", format(x$value, digits = 6),
-      " | residual SD:", format(x$sigma, digits = 4),
-      "on", x$df, "degrees of freedom\n")
+  if (identical(x$objective_type, "-2 log-likelihood")) {
+    cat("\nObjective (-2 log-likelihood):", format(x$value, digits = 6),
+        " | AIC:", format(x$aic, digits = 6),
+        " | BIC:", format(x$bic, digits = 6), "\n")
+  } else {
+    cat("\nObjective (SSR):", format(x$value, digits = 6),
+        " | residual SD:", format(x$sigma, digits = 4),
+        "on", x$df, "degrees of freedom\n")
+  }
   cat("\nOptimizer steps:\n")
   print(x$steps, row.names = FALSE)
   if (!is.null(x$cor) && nrow(x$cor) > 1L) {

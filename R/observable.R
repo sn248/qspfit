@@ -147,17 +147,6 @@ resolve_observables <- function(observables, data, model) {
     if (is.null(o)) identity_observable(nm) else o
   })
   names(out) <- data_names
-
-  # Transforms and noise models are defined on the object but not yet wired
-  # into the objective; that is the next increment.
-  not_lin <- vapply(out, function(o) !identical(o@transform, "lin"),
-                    logical(1))
-  with_noise <- vapply(out, function(o) !is.null(o@noise), logical(1))
-  if (any(not_lin) || any(with_noise)) {
-    stop("Per-observable `transform` and `noise` are not wired into the ",
-         "objective yet; use qsp_fit(error = ...) for now. (Coming next.)",
-         call. = FALSE)
-  }
   out
 }
 
