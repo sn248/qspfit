@@ -32,7 +32,8 @@ LinkingTo:
 Suggests:
     minqa,
     nloptr,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    yaml
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1

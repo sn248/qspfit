@@ -558,6 +558,18 @@ Effort: small to medium.
 
 ### 5. `read_petab(yaml)`
 
+**Status: implemented** (`R/petab.R`), PEtab v1 core. Reads the YAML + four
+TSV tables, builds `qsp_observable`s (with observableParameter/noiseParameter
+placeholder substitution and observableId→`pred` in noise formulas), maps the
+parameter table to start/bounds/scale + `fixed` (estimate = 0), and the
+condition table to per-experiment `values`. The measurement table is passed
+through with its native PEtab columns, which `prepare_data()`'s §3 aliases
+rename. `yaml` is a new `Suggests` (checked at runtime). Clear errors on the
+deferred features below. **Still to do:** preequilibration, steady-state
+(`time = inf`) measurements, per-row-varying observable/noise parameters,
+PEtab v2, and bundling Benchmark-Models-PEtab fixtures in `inst/extdata`
+(current tests build a synthetic v1 problem in a tempdir).
+
 Returns a `qsp_problem` (§2); `qsp_fit(problem, method = ...)` then fits it.
 
 - Target PEtab **v1** (`format_version: 1`); error on other versions.
