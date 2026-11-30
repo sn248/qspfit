@@ -28,3 +28,10 @@ share (see `todo.md`, "structured problem format").
   dependency. Unsupported v1 features (preequilibration, steady-state
   measurements, parameter-valued conditions, per-row-varying observable/noise
   parameters) raise clear errors. Needs the suggested `yaml` package.
+
+## Documentation
+
+- New vignette `gprotein`: fits the yeast G protein cycle (Yi et al. 2003,
+  BioModels `BIOMD0000000072`, bundled under CC0) to experimental data,
+  reproducing the classic SimBiology estimation example and demonstrating a
+  composite observable `GaFrac = ~ Ga / (Ga + G + Gd)`.
