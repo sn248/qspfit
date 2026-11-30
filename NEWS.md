@@ -35,3 +35,8 @@ share (see `todo.md`, "structured problem format").
   BioModels `BIOMD0000000072`, bundled under CC0) to experimental data,
   reproducing the classic SimBiology estimation example and demonstrating a
   composite observable `GaFrac = ~ Ga / (Ga + G + Gd)`.
+- New vignette `coagulation`: loads and simulates the Nayak et al. (2015) human
+  blood coagulation QSP model (65 species, 62 reactions; BioModels
+  `BIOMD0000000611`, bundled under CC0) and reproduces its baseline
+  thrombin-generation curve — a check that `qspfit`/`r2sbml` handle a
+  realistically sized QSP model.
