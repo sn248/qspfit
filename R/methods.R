@@ -88,6 +88,11 @@ residuals.qspfit <- function(object, ...) object$data$residual
 #'   simulate; by default the first.
 #' @export
 predict.qspfit <- function(object, times = NULL, experiment = NULL, ...) {
+  if (is.null(object$model)) {
+    stop("This fit has no model attached, so it cannot be simulated ",
+         "(it was probably reloaded from JSON without one). Attach a model ",
+         "with attach_model(fit, qsp_model(...)).", call. = FALSE)
+  }
   if (is.null(experiment)) experiment <- names(object$conditions)[1L]
   cond <- object$conditions[[experiment]]
   if (is.null(cond)) stop("Unknown experiment: ", experiment, call. = FALSE)

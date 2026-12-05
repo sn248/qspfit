@@ -233,12 +233,25 @@ fit_problem <- function(problem, method, control, se, seed, trace, call) {
     obs_pars = obs_pars,
     t0 = t0,
     sim = sim,
+    fixed = fixed,
     model = model,
-    objective = function(values) {
-      r <- resid_fun(values[spec$name])
-      if (is.null(r)) NA_real_ else sum(r^2)
-    }
+    objective = make_fit_objective(model, data, conditions, error, t0, sim,
+                                   observables, obs_pars, fixed, spec)
   ), class = "qspfit")
+}
+
+# The objective as a function of a named vector on the natural scale: the
+# `objective` element of a qspfit, handy for profiling and rebuilt on demand
+# when a fit is reloaded from its plain-data form (see R/serialize.R). It holds
+# no state beyond the residual function it closes over.
+make_fit_objective <- function(model, data, conditions, error, t0, sim,
+                               observables, obs_pars, fixed, spec) {
+  resid_fun <- make_residual_fun(model, data, conditions, error, t0, sim,
+                                 observables, obs_pars, fixed)
+  function(values) {
+    r <- resid_fun(values[spec$name])
+    if (is.null(r)) NA_real_ else sum(r^2)
+  }
 }
 
 optimizers <- function() {

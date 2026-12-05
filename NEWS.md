@@ -28,6 +28,18 @@ share (see `todo.md`, "structured problem format").
   dependency. Unsupported v1 features (preequilibration, steady-state
   measurements, parameter-valued conditions, per-row-varying observable/noise
   parameters) raise clear errors. Needs the suggested `yaml` package.
+- `write_petab()` exports a `qsp_problem` or a `qspfit` back to a PEtab v1
+  problem (YAML, SBML, and the four tables), so a problem built in R can be
+  checked in the Python PEtab tools. A least-squares residual is written as a
+  unit Gaussian noise, and a non-unit `weight` as a per-row noise standard
+  deviation; dosing events, a custom/`"relative"` residual and an `.R`-only
+  model are reported, not written. Needs the suggested `yaml` package.
+- `write_qspfit()` / `read_qspfit()` save a fit as plain JSON and read it back
+  into a `qspfit` whose `coef()`, `vcov()`, `summary()`, `fitted()` and
+  `residuals()` reproduce the original — the serialisable output counterpart of
+  `qsp_problem`. The model's integrator and the objective closure are not
+  stored but re-derived on reload from the model's source (or supplied with
+  `attach_model()`). Needs the suggested `jsonlite` package.
 
 ## Documentation
 

@@ -606,6 +606,20 @@ Effort: medium, larger with preequilibration.
 
 ### 6. Plain-data result objects (the output counterpart)
 
+**Status: implemented** (`R/serialize.R`). `write_qspfit()` / `read_qspfit()`
+serialise a `qspfit` to JSON and back via `jsonlite` (a new `Suggests`),
+splitting the fit into data (estimates, se/vcov/ci, the spec, the data frame,
+the observable / condition / error specs, a compact model descriptor) and the
+re-derivable `objective` closure, which is rebuilt on reload with
+`make_fit_objective()` rather than stored. The model itself is not stored, only
+a pointer to its source (its file, and its code when built with
+`keep_code = TRUE`); it is rebuilt on reload when reachable so `predict()` /
+`plot()` work, otherwise the reloaded fit is data-only and `attach_model()`
+supplies one. The round-trip test reproduces `coef()`, `vcov()`, `summary()`
+and `fitted()`. (`fit$fixed` is now stored on the result, which this needed.)
+Deferred: a standalone serialiser for `qsp_problem` and for raw simulation
+results (both are covered in practice by the fit's data).
+
 Make `qspfit` and simulation results serialisable to JSON (`jsonlite`) and
 back, without the closures they hold today (`model$rhs`, the stored
 `objective` function, environments). Then a fit is the same structured
@@ -624,7 +638,20 @@ the input half is `qsp_problem` (§2).
 
 Effort: small to medium — the work is deciding what is stored vs recomputed.
 
-### 7. `write_petab(problem_or_fit, dir)` (later)
+### 7. `write_petab(problem_or_fit, dir)`
+
+**Status: implemented** (`R/write-petab.R`). Writes the YAML, the SBML model
+(copied from the model's source file) and the four tables from a `qsp_problem`
+or a `qspfit` (a fit's estimates become the nominal values; a problem's start
+values do). PEtab is likelihood-based, so a least-squares observable is written
+with a unit Gaussian noise and a non-unit measurement `weight` w as a per-row
+noise standard deviation 1/sqrt(w) (`noiseParameter1_<id>`), which reproduces
+the weighted SSR; a global `error = "log"` becomes `observableTransformation =
+log`. The written problem round-trips through `read_petab()`, and a `petablint`
+test validates it when the Python tool is installed (skipped otherwise). Needs
+the suggested `yaml` package. Not represented, each reported not written: an
+`.R`-only model (no SBML to copy — an error), dosing `events` in conditions, a
+custom or `"relative"` residual, and priors.
 
 Write the tables and YAML from a `qsp_problem` or `qspfit`, so a problem
 built in R can be checked in AMICI/pyPESTO or COPASI. Validate the output

@@ -30,6 +30,7 @@ LinkingTo:
     RcppArmadillo,
     RcppEnsmallen
 Suggests:
+    jsonlite,
     knitr,
     minqa,
     nloptr,
