@@ -69,7 +69,10 @@
 #' `"pso"`) by a local polish (`"nelder-mead"`, `"bobyqa"`). With more than
 #' one method, `control` may be a list of control lists named by method.
 #'
-#' @param model A `qsp_model` from [qsp_model()].
+#' @param model A `qsp_model` from [qsp_model()], or a [qsp_problem()]. When a
+#'   `qsp_problem` is given it already carries the data, bounds, observables
+#'   and conditions, so only `method`, `control`, `se`, `seed` and `trace`
+#'   apply and the problem-defining arguments must be omitted.
 #' @param data Observed data; see the Data section.
 #' @param start Named numeric vector of start values for the quantities to
 #'   estimate (parameters or initial conditions of states), or a character
@@ -84,7 +87,21 @@
 #'   `sqrt(w) * (log(obs) - log(pred))`; `"relative"`,
 #'   `sqrt(w) * (obs - pred) / obs`. Or a function `(obs, pred, data)`
 #'   returning the residual vector.
+#' @param observables Named list of [qsp_observable()]s, named by the `name`
+#'   they predict in `data`. An observable maps the model's states and
+#'   outputs to an observed quantity by a formula, e.g.
+#'   `list(total = qsp_observable(~ ES + P))`, and may introduce extra
+#'   parameters (such as a scale factor) that are estimated alongside the
+#'   model's; give them start values in `start`. A `name` without an
+#'   observable is predicted by the identically named state or output, so
+#'   calls that do not use `observables` are unchanged. An observable may
+#'   also set a `transform` (generalising `error = "log"`) and a `noise`
+#'   model; when any observable has a noise model the objective becomes a
+#'   -2 log-likelihood (with the noise parameters estimated) rather than a
+#'   sum of squares, and `error` and `weight` do not apply.
 #' @param conditions Per-experiment settings; see the Experiments section.
+#' @param fixed Optional named numeric vector of parameters held fixed at the
+#'   given values instead of estimated; see [qsp_problem()].
 #' @param t0 Time of the initial conditions.
 #' @param sim List of further arguments for [qsp_simulate()] used in every
 #'   simulation, e.g. `list(method = "lsoda", rtol = 1e-8)`.
@@ -114,23 +131,50 @@
 #' @export
 qsp_fit <- function(model, data, start, lower = NULL, upper = NULL,
                     scale = "log", method = "cmaes", control = list(),
-                    error = c("ls", "log", "relative"), conditions = NULL,
-                    t0 = 0, sim = list(), se = TRUE, seed = NULL,
-                    trace = FALSE) {
-  check_model(model)
+                    error = c("ls", "log", "relative"), observables = list(),
+                    conditions = NULL, fixed = NULL, t0 = 0, sim = list(),
+                    se = TRUE, seed = NULL, trace = FALSE) {
   call <- match.call()
-  data <- prepare_data(data, model)
-  conditions <- prepare_conditions(conditions, data, model)
-  if (any(data$time < t0)) {
-    stop("Observations before `t0` = ", t0, ".", call. = FALSE)
-  }
-  if (!is.function(error)) error <- match.arg(error)
   method <- match.arg(method, optimizers(), several.ok = TRUE)
+  if (S7::S7_inherits(model, qsp_problem)) {
+    forbidden <- c(data = !missing(data), start = !missing(start),
+                   lower = !is.null(lower), upper = !is.null(upper),
+                   observables = length(observables) > 0L,
+                   conditions = !is.null(conditions),
+                   fixed = !is.null(fixed))
+    if (any(forbidden)) {
+      stop("When `model` is a qsp_problem it already carries `",
+           paste(names(forbidden)[forbidden], collapse = "`, `"),
+           "`; set those in qsp_problem() instead.", call. = FALSE)
+    }
+    problem <- model
+  } else {
+    if (!is.function(error)) error <- match.arg(error)
+    problem <- qsp_problem(model, data, start, lower = lower, upper = upper,
+                           scale = scale, error = error,
+                           observables = observables, conditions = conditions,
+                           fixed = fixed, t0 = t0, sim = sim)
+  }
+  fit_problem(problem, method, control, se, seed, trace, call)
+}
 
-  spec <- param_spec(model, start, lower, upper, scale)
+# The optimisation core, shared by both qsp_fit() entry points: given a
+# validated qsp_problem, run the optimizer(s) and assemble the qspfit result.
+fit_problem <- function(problem, method, control, se, seed, trace, call) {
+  model <- problem@model
+  data <- problem@data
+  conditions <- problem@conditions
+  observables <- problem@observables
+  obs_pars <- problem@obs_pars
+  spec <- problem@spec
+  error <- problem@error
+  t0 <- problem@t0
+  sim <- problem@sim
+  fixed <- problem@fixed
   if (!is.null(seed)) set.seed(seed)
 
-  resid_fun <- make_residual_fun(model, data, conditions, error, t0, sim)
+  resid_fun <- make_residual_fun(model, data, conditions, error, t0, sim,
+                                 observables, obs_pars, fixed)
   tracker <- make_objective(spec, resid_fun, trace = trace)
 
   steps <- list()
@@ -163,14 +207,16 @@ qsp_fit <- function(model, data, start, lower = NULL, upper = NULL,
 
   n <- length(r)
   p <- nrow(spec)
-  value <- sum(r^2)
-  unc <- if (se) uncertainty(theta, spec, resid_fun, value, n, p) else NULL
+  likelihood <- !is.null(attr(r, "logdet"))
+  value <- sum(r^2) + (attr(r, "logdet") %||% 0)
+  unc <- if (se) uncertainty(theta, spec, resid_fun, value, n, p, likelihood) else NULL
 
   structure(list(
     call = call,
     par = theta,
     start = spec$start,
     value = value,
+    objective_type = if (likelihood) "-2 log-likelihood" else "SSR",
     n_obs = n,
     df = n - p,
     se = unc$se,
@@ -183,14 +229,29 @@ qsp_fit <- function(model, data, start, lower = NULL, upper = NULL,
     error = error,
     data = data,
     conditions = conditions,
+    observables = observables,
+    obs_pars = obs_pars,
     t0 = t0,
     sim = sim,
+    fixed = fixed,
     model = model,
-    objective = function(values) {
-      r <- resid_fun(values[spec$name])
-      if (is.null(r)) NA_real_ else sum(r^2)
-    }
+    objective = make_fit_objective(model, data, conditions, error, t0, sim,
+                                   observables, obs_pars, fixed, spec)
   ), class = "qspfit")
+}
+
+# The objective as a function of a named vector on the natural scale: the
+# `objective` element of a qspfit, handy for profiling and rebuilt on demand
+# when a fit is reloaded from its plain-data form (see R/serialize.R). It holds
+# no state beyond the residual function it closes over.
+make_fit_objective <- function(model, data, conditions, error, t0, sim,
+                               observables, obs_pars, fixed, spec) {
+  resid_fun <- make_residual_fun(model, data, conditions, error, t0, sim,
+                                 observables, obs_pars, fixed)
+  function(values) {
+    r <- resid_fun(values[spec$name])
+    if (is.null(r)) NA_real_ else sum(r^2)
+  }
 }
 
 optimizers <- function() {
@@ -205,7 +266,7 @@ ensmallen_methods <- function() c("cmaes", "sa", "de", "cne", "pso", "spsa")
 # ---------------------------------------------------------------------------
 # Parameters
 
-param_spec <- function(model, start, lower, upper, scale) {
+param_spec <- function(model, start, lower, upper, scale, extra = character(0)) {
   if (is.character(start)) {
     vals <- c(model$parameters, model$init)
     missing_names <- setdiff(start, names(vals))
@@ -222,7 +283,15 @@ param_spec <- function(model, start, lower, upper, scale) {
   if (anyDuplicated(names(start))) {
     stop("`start` has duplicated names.", call. = FALSE)
   }
-  apply_values(model, start) # checks the names
+  # Model quantities are checked by apply_values; observable parameters
+  # (`extra`) are allowed names but still need start values.
+  model_names <- setdiff(names(start), extra)
+  if (length(model_names)) apply_values(model, start[model_names])
+  missing_extra <- setdiff(extra, names(start))
+  if (length(missing_extra)) {
+    stop("Observable parameter(s) need a start value in `start`: ",
+         paste(missing_extra, collapse = ", "), call. = FALSE)
+  }
   nm <- names(start)
   p <- length(start)
 
@@ -316,29 +385,78 @@ z_bounds <- function(spec, init_range = 3) {
 # ---------------------------------------------------------------------------
 # Objective
 
-make_residual_fun <- function(model, data, conditions, error, t0, sim) {
+# Build the residual function. It returns a vector `r` whose sum of squares,
+# plus the attribute `logdet` (0 unless a noise model is active), is the
+# objective. The common case -- no noise model -- is plain (transformed,
+# weighted) least squares and carries no `logdet`; a noise model switches the
+# whole problem to the -2 log-likelihood `sum((rt / sigma)^2) + 2 sum(log
+# sigma)`, with the standard deviations estimated alongside the parameters.
+make_residual_fun <- function(model, data, conditions, error, t0, sim,
+                              observables, obs_pars, fixed = numeric(0)) {
   experiments <- names(conditions)
   rows <- split(seq_len(nrow(data)), factor(data$experiment, levels = experiments))
   obs <- data$value
   w <- data$weight
   sqrt_w <- sqrt(w)
+  obs_names <- data$name
+  name_idx <- split(seq_len(nrow(data)), obs_names)
 
-  if (identical(error, "log") && any(obs[w > 0] <= 0)) {
-    stop("error = \"log\" needs positive observations.", call. = FALSE)
+  # `error` as a custom function or "relative" is a whole-problem residual
+  # that predates observables; it cannot be mixed with per-observable
+  # transforms or noise models.
+  special <- is.function(error) || identical(error, "relative")
+  has_noise <- vapply(observables, function(o) !is.null(o@noise), logical(1))
+  any_noise <- any(has_noise)
+  if (special && (any(vapply(observables, function(o) o@transform != "lin",
+                             logical(1))) || any_noise)) {
+    stop("A custom or \"relative\" `error` cannot be combined with ",
+         "per-observable transforms or noise models.", call. = FALSE)
+  }
+  if (any_noise) {
+    if (!all(has_noise)) {
+      stop("Give every observable a noise model, or none: mixing ",
+           "noise-model and weight-based observables is not supported.",
+           call. = FALSE)
+    }
+    if (any(w != 1)) {
+      stop("A noise model supersedes `weight`; drop the weights or the ",
+           "noise model.", call. = FALSE)
+    }
+  }
+
+  # The transform for each observation: the observable's own, or the default
+  # implied by `error` ("log" for error = \"log\", else linear).
+  tau0 <- if (identical(error, "log")) "log" else "lin"
+  obs_transform <- vapply(obs_names, function(nm) observables[[nm]]@transform,
+                          character(1))
+  eff_transform <- ifelse(obs_transform == "lin", tau0, obs_transform)
+  tf_groups <- split(seq_along(eff_transform), eff_transform)
+  needs_pos <- eff_transform %in% c("log", "log10")
+
+  if (!special && any(needs_pos & obs <= 0)) {
+    stop("log / log10 observables need positive observations.", call. = FALSE)
   }
   if (identical(error, "relative") && any(obs[w > 0] == 0)) {
     stop("error = \"relative\" needs non-zero observations.", call. = FALSE)
   }
 
   function(theta) {
+    # Fixed parameters are not estimated; fold them in so model quantities are
+    # simulated with them and fixed observable parameters are available to the
+    # observables, exactly as the estimated ones are.
+    if (length(fixed)) theta <- c(theta, fixed)
+    # Observable (and noise) parameters are estimated but are not model
+    # quantities, so they are evaluated in the observable, not simulated.
+    opv <- theta[intersect(obs_pars, names(theta))]
     pred <- numeric(nrow(data))
     for (ex in experiments) {
       idx <- rows[[ex]]
       cond <- conditions[[ex]]
       values <- theta
       if (!is.null(cond$values)) values[names(cond$values)] <- cond$values
+      sim_values <- values[setdiff(names(values), obs_pars)]
       times <- sort(unique(c(t0, data$time[idx])))
-      args <- c(list(model = model, times = times, values = values),
+      args <- c(list(model = model, times = times, values = sim_values),
                 cond[setdiff(names(cond), "values")], sim)
       # A failed integration is not an error here, only a bad point: its
       # warnings and the integrator's console messages are suppressed.
@@ -350,30 +468,59 @@ make_residual_fun <- function(model, data, conditions, error, t0, sim) {
       if (is.null(out) || nrow(out) < length(times)) return(NULL)
       tpos <- match(data$time[idx], out$time)
       for (nm in unique(data$name[idx])) {
-        sel <- idx[data$name[idx] == nm]
-        pred[sel] <- out[[nm]][tpos[data$name[idx] == nm]]
+        these <- data$name[idx] == nm
+        pred[idx[these]] <-
+          eval_observable(observables[[nm]], out[tpos[these], , drop = FALSE],
+                          opv)
       }
     }
     if (any(!is.finite(pred))) return(NULL)
-    r <- if (is.function(error)) {
-      error(obs, pred, data)
-    } else switch(error,
-      ls = sqrt_w * (obs - pred),
-      log = {
-        if (any(pred[w > 0] <= 0)) return(NULL)
-        res <- numeric(length(obs))
-        pos <- w > 0
-        res[pos] <- sqrt_w[pos] * (log(obs[pos]) - log(pred[pos]))
-        res
-      },
-      relative = {
+
+    if (special) {
+      r <- if (is.function(error)) {
+        error(obs, pred, data)
+      } else { # relative
         res <- numeric(length(obs))
         pos <- w > 0
         res[pos] <- sqrt_w[pos] * (obs[pos] - pred[pos]) / obs[pos]
         res
-      })
+      }
+      if (any(!is.finite(r))) return(NULL)
+      attr(r, "pred") <- pred
+      return(r)
+    }
+
+    # Residuals on each observable's transform scale.
+    if (any(needs_pos & pred <= 0)) return(NULL)
+    t_obs <- obs
+    t_pred <- pred
+    for (tf in names(tf_groups)) {
+      if (tf == "lin") next
+      k <- tf_groups[[tf]]
+      t_obs[k] <- apply_transform(obs[k], tf)
+      t_pred[k] <- apply_transform(pred[k], tf)
+    }
+    rt <- t_obs - t_pred
+
+    if (!any_noise) { # weighted least squares (the common case)
+      r <- sqrt_w * rt
+      if (any(!is.finite(r))) return(NULL)
+      attr(r, "pred") <- pred
+      return(r)
+    }
+
+    # Likelihood: the standard deviation of each observation from its noise
+    # model, so the objective is the -2 log-likelihood.
+    sigma <- numeric(length(obs))
+    for (nm in names(name_idx)) {
+      k <- name_idx[[nm]]
+      sigma[k] <- eval_noise(observables[[nm]], pred[k], opv)
+    }
+    if (any(!is.finite(sigma)) || any(sigma <= 0)) return(NULL)
+    r <- rt / sigma
     if (any(!is.finite(r))) return(NULL)
     attr(r, "pred") <- pred
+    attr(r, "logdet") <- sum(2 * log(sigma))
     r
   }
 }
@@ -393,8 +540,15 @@ make_objective <- function(spec, resid_fun, fail_value = 1e100, trace = FALSE) {
     viol <- sum(((g - g_in) / spec$width)^2)
     theta <- g_to_theta(g_in, spec)
     r <- resid_fun(theta)
-    value <- if (is.null(r)) fail_value else sum(r^2)
-    if (viol > 0 && value < fail_value) value <- (value + 1) * (1 + viol) - 1
+    # Objective = sum of squared residuals, plus the log-determinant term
+    # (0 unless a noise model makes this a -2 log-likelihood).
+    value <- if (is.null(r)) fail_value else sum(r^2) + (attr(r, "logdet") %||% 0)
+    if (viol > 0 && value < fail_value) {
+      # Penalise leaving the box. The multiplicative form keeps a sum of
+      # squares scale-free; a likelihood objective can be negative, so add.
+      value <- if (is.null(attr(r, "logdet"))) (value + 1) * (1 + viol) - 1
+               else value + viol * (abs(value) + 1)
+    }
     if (!is.finite(value)) value <- fail_value
     if (value < best_value) {
       best_value <<- value
@@ -468,7 +622,8 @@ run_optimizer <- function(m, fn, z0, spec, ctrl) {
 # ---------------------------------------------------------------------------
 # Standard errors
 
-uncertainty <- function(theta, spec, resid_fun, value, n, p) {
+uncertainty <- function(theta, spec, resid_fun, value, n, p,
+                        likelihood = FALSE) {
   na <- stats::setNames(rep(NA_real_, p), spec$name)
   empty <- list(se = na, vcov = NULL,
                 ci = cbind(lower = na, upper = na))
@@ -477,27 +632,49 @@ uncertainty <- function(theta, spec, resid_fun, value, n, p) {
             call. = FALSE)
     return(empty)
   }
-  g <- theta_to_g(theta, spec)
-  h <- ifelse(spec$scale == "log", 1e-4,
-              1e-4 * ifelse(theta != 0, abs(theta), spec$width))
-  J <- matrix(NA_real_, n, p)
-  for (j in seq_len(p)) {
-    gp <- g; gp[j] <- g[j] + h[j]
-    gm <- g; gm[j] <- g[j] - h[j]
-    rp <- resid_fun(g_to_theta(gp, spec))
-    rm <- resid_fun(g_to_theta(gm, spec))
-    if (is.null(rp) || is.null(rm)) {
-      warning("No standard errors: the model failed to simulate near the ",
-              "optimum.", call. = FALSE)
-      return(empty)
-    }
-    J[, j] <- (rp - rm) / (2 * h[j])
+  failed <- function() {
+    warning("No standard errors: the model failed to simulate near the ",
+            "optimum.", call. = FALSE)
+    empty
   }
-  s2 <- value / (n - p)
-  cov_g <- tryCatch(s2 * solve(crossprod(J)), error = function(e) NULL)
+  g <- theta_to_g(theta, spec)
+
+  if (!likelihood) {
+    # Gauss-Newton covariance from the residual Jacobian (least squares).
+    h <- ifelse(spec$scale == "log", 1e-4,
+                1e-4 * ifelse(theta != 0, abs(theta), spec$width))
+    J <- matrix(NA_real_, n, p)
+    for (j in seq_len(p)) {
+      gp <- g; gp[j] <- g[j] + h[j]
+      gm <- g; gm[j] <- g[j] - h[j]
+      rp <- resid_fun(g_to_theta(gp, spec))
+      rm <- resid_fun(g_to_theta(gm, spec))
+      if (is.null(rp) || is.null(rm)) return(failed())
+      J[, j] <- (rp - rm) / (2 * h[j])
+    }
+    s2 <- value / (n - p)
+    cov_g <- tryCatch(s2 * solve(crossprod(J)), error = function(e) NULL)
+  } else {
+    # The objective is a -2 log-likelihood, so Gauss-Newton on the residuals
+    # no longer holds. Use a finite-difference Hessian of the objective; the
+    # observed information is H / 2, hence the covariance is 2 H^-1. A larger
+    # step than for the Jacobian, since second differences are noisier on an
+    # ODE objective.
+    h <- ifelse(spec$scale == "log", 1e-3,
+                1e-3 * ifelse(theta != 0, abs(theta), spec$width))
+    obj_g <- function(gv) {
+      rr <- resid_fun(g_to_theta(gv, spec))
+      if (is.null(rr)) NA_real_ else sum(rr^2) + (attr(rr, "logdet") %||% 0)
+    }
+    H <- fd_hessian(obj_g, g, h)
+    if (any(!is.finite(H))) return(failed())
+    cov_g <- tryCatch(2 * solve(H), error = function(e) NULL)
+  }
+
   if (is.null(cov_g) || any(!is.finite(diag(cov_g))) || any(diag(cov_g) < 0)) {
-    warning("No standard errors: the Jacobian is singular, so some ",
-            "parameters are not identifiable from these data.", call. = FALSE)
+    warning("No standard errors: the information matrix is singular, so ",
+            "some parameters are not identifiable from these data.",
+            call. = FALSE)
     return(empty)
   }
   # Delta method back to the natural scale.
@@ -505,9 +682,34 @@ uncertainty <- function(theta, spec, resid_fun, value, n, p) {
   vc <- cov_g * outer(d, d)
   dimnames(vc) <- list(spec$name, spec$name)
   se_g <- sqrt(diag(cov_g))
-  q <- stats::qt(0.975, n - p)
+  q <- if (likelihood) stats::qnorm(0.975) else stats::qt(0.975, n - p)
   ci <- cbind(lower = g_to_theta(g - q * se_g, spec),
               upper = g_to_theta(g + q * se_g, spec))
   rownames(ci) <- spec$name
   list(se = stats::setNames(sqrt(diag(vc)), spec$name), vcov = vc, ci = ci)
+}
+
+# Symmetric finite-difference Hessian of a scalar function `f` at `g`, with
+# per-coordinate step `h`. Returns a matrix of NA if `f` is non-finite at any
+# point used (e.g. the model failed to simulate).
+fd_hessian <- function(f, g, h) {
+  p <- length(g)
+  H <- matrix(NA_real_, p, p)
+  f0 <- f(g)
+  if (!is.finite(f0)) return(H)
+  bump <- function(i, si, j = NULL, sj = NULL) {
+    gv <- g; gv[i] <- gv[i] + si * h[i]
+    if (!is.null(j)) gv[j] <- gv[j] + sj * h[j]
+    f(gv)
+  }
+  for (i in seq_len(p)) {
+    H[i, i] <- (bump(i, 1) - 2 * f0 + bump(i, -1)) / (h[i]^2)
+    for (j in seq_len(p)) {
+      if (j <= i) next
+      H[i, j] <- H[j, i] <-
+        (bump(i, 1, j, 1) - bump(i, 1, j, -1) -
+           bump(i, -1, j, 1) + bump(i, -1, j, -1)) / (4 * h[i] * h[j])
+    }
+  }
+  H
 }

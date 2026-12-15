@@ -14,7 +14,9 @@ qsp_fit(
   method = "cmaes",
   control = list(),
   error = c("ls", "log", "relative"),
+  observables = list(),
   conditions = NULL,
+  fixed = NULL,
   t0 = 0,
   sim = list(),
   se = TRUE,
@@ -23,7 +25,10 @@ qsp_fit(
 )
 }
 \arguments{
-\item{model}{A \code{qsp_model} from \code{\link[=qsp_model]{qsp_model()}}.}
+\item{model}{A \code{qsp_model} from \code{\link[=qsp_model]{qsp_model()}}, or a \code{\link[=qsp_problem]{qsp_problem()}}. When a
+\code{qsp_problem} is given it already carries the data, bounds, observables
+and conditions, so only \code{method}, \code{control}, \code{se}, \code{seed} and \code{trace}
+apply and the problem-defining arguments must be omitted.}
 
 \item{data}{Observed data; see the Data section.}
 
@@ -46,7 +51,23 @@ vector.}
 \code{sqrt(w) * (obs - pred) / obs}. Or a function \verb{(obs, pred, data)}
 returning the residual vector.}
 
+\item{observables}{Named list of \code{\link[=qsp_observable]{qsp_observable()}}s, named by the \code{name}
+they predict in \code{data}. An observable maps the model's states and
+outputs to an observed quantity by a formula, e.g.
+\code{list(total = qsp_observable(~ ES + P))}, and may introduce extra
+parameters (such as a scale factor) that are estimated alongside the
+model's; give them start values in \code{start}. A \code{name} without an
+observable is predicted by the identically named state or output, so
+calls that do not use \code{observables} are unchanged. An observable may
+also set a \code{transform} (generalising \code{error = "log"}) and a \code{noise}
+model; when any observable has a noise model the objective becomes a
+-2 log-likelihood (with the noise parameters estimated) rather than a
+sum of squares, and \code{error} and \code{weight} do not apply.}
+
 \item{conditions}{Per-experiment settings; see the Experiments section.}
+
+\item{fixed}{Optional named numeric vector of parameters held fixed at the
+given values instead of estimated; see \code{\link[=qsp_problem]{qsp_problem()}}.}
 
 \item{t0}{Time of the initial conditions.}
 

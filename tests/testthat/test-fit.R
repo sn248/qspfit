@@ -5,6 +5,7 @@ obs <- simulated_data(m, truth, times, c("P", "ES"))
 start <- c(veq_kon = 3e5, vcat_kcat = 0.3)
 
 test_that("every optimizer reaches the least-squares optimum", {
+  skip_on_cran() # slow: runs every optimizer
   set.seed(7)
   noisy <- obs
   noisy$P <- noisy$P * exp(rnorm(nrow(noisy), 0, 0.03))

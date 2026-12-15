@@ -41,6 +41,25 @@ simulate; by default the first.}
 
 \item{log}{Passed to \code{\link[graphics:plot]{graphics::plot()}}, e.g. \code{"y"}.}
 }
+\value{
+\itemize{
+\item \code{print()} returns \code{x}, invisibly.
+\item \code{summary()} returns a \code{summary.qspfit} object: a list with the estimates,
+standard errors and 95\% confidence intervals (\code{table}), the objective
+\code{value} and \code{objective_type}, the residual SD (\code{sigma}) for a
+least-squares fit or \code{aic} and \code{bic} for a likelihood fit, the optimizer
+\code{steps}, and the correlation matrix of the estimates (\code{cor}).
+\item \code{coef()} returns a named numeric vector of estimates.
+\item \code{vcov()} returns the covariance matrix of the estimates, or \code{NULL} if
+standard errors were not computed.
+\item \code{fitted()} and \code{residuals()} return numeric vectors with one element per
+row of the fitted data.
+\item \code{predict()} returns a data frame as from \code{\link[=qsp_simulate]{qsp_simulate()}}, with one added
+column per observable.
+\item \code{plot()} is called for its side effect, one panel of observations and
+fitted curve per experiment and observable, and returns \code{x}, invisibly.
+}
+}
 \description{
 Methods for fitted QSP models
 }
