@@ -18,6 +18,15 @@ A new \code{qsp_problem} with the bounds replaced.
 \description{
 Edit a problem's parameter bounds
 }
+\examples{
+sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
+model <- qsp_model(sbml)
+times <- seq(0, 50, by = 5)
+truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
+obs <- data.frame(time = times, P = qsp_simulate(model, times, values = truth)$P)
+prob <- qsp_problem(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3))
+set_bounds(prob, lower = c(veq_kon = 1e4), upper = c(veq_kon = 1e8))
+}
 \seealso{
 \code{\link[=fix_parameters]{fix_parameters()}}, \code{\link[=free_parameters]{free_parameters()}}
 }

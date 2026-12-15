@@ -5,3 +5,5 @@
 ^\.github$
 ^dev$
 ^todo\.md$
+^cran-comments\.md$
+^CRAN-SUBMISSION$

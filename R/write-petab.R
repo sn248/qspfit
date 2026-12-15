@@ -44,7 +44,7 @@
 #' @param model_file Name of the SBML file written within `dir`.
 #' @return The path to the written YAML file, invisibly.
 #' @seealso [read_petab()]
-#' @examples
+#' @examplesIf requireNamespace("yaml", quietly = TRUE)
 #' sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
 #' model <- qsp_model(sbml)
 #' truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
@@ -53,6 +53,7 @@
 #' prob <- qsp_problem(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3))
 #' dir <- tempfile("petab")
 #' write_petab(prob, dir)
+#' unlink(dir, recursive = TRUE)
 #' @export
 write_petab <- function(x, dir, yaml = "problem.yaml",
                         model_file = "model.xml") {

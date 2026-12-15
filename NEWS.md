@@ -1,10 +1,12 @@
-# qspfit (development version)
+# qspfit 0.1.0
+
+First CRAN release.
 
 ## Structured problem format
 
 A general, validated way to describe a fitting problem — observables, data,
 conditions and the parameter spec — that hand-built problems and importers all
-share (see `todo.md`, "structured problem format").
+share.
 
 - `qsp_observable()` maps model output to an observed quantity: a one-sided
   formula over states, outputs and estimated observable parameters, a

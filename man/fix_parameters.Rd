@@ -20,6 +20,17 @@ parameter must remain estimated.
 \description{
 Fix parameters at a value, removing them from estimation
 }
+\examples{
+sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
+model <- qsp_model(sbml)
+times <- seq(0, 50, by = 5)
+truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
+obs <- data.frame(time = times, P = qsp_simulate(model, times, values = truth)$P)
+prob <- qsp_problem(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3))
+fix_parameters(prob, c(vcat_kcat = 0.1))
+# or fix at the current start value
+fix_parameters(prob, "vcat_kcat")
+}
 \seealso{
 \code{\link[=free_parameters]{free_parameters()}}, \code{\link[=set_bounds]{set_bounds()}}
 }

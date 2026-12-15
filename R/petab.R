@@ -18,7 +18,7 @@
 #' Imports a [PEtab](https://petab.readthedocs.io) v1 problem -- an SBML model
 #' plus observable, measurement, condition and parameter tables linked by a
 #' YAML file -- as a [qsp_problem()] ready for [qsp_fit()]. Because every PEtab
-#' observable carries a noise model, the resulting fit uses the −2
+#' observable carries a noise model, the resulting fit uses the -2
 #' log-likelihood objective.
 #'
 #' @param yaml Path to the PEtab YAML file.
@@ -36,7 +36,19 @@
 #' non-Gaussian noise distributions. PEtab priors are ignored with a warning.
 #'
 #' @return A [qsp_problem()].
-#' @seealso [qsp_problem()], [qsp_fit()]
+#' @seealso [write_petab()], [qsp_problem()], [qsp_fit()]
+#' @examplesIf requireNamespace("yaml", quietly = TRUE)
+#' # Write a small PEtab problem, then read it back
+#' sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
+#' model <- qsp_model(sbml)
+#' times <- seq(0, 50, by = 5)
+#' truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
+#' obs <- data.frame(time = times, P = qsp_simulate(model, times, values = truth)$P)
+#' prob <- qsp_problem(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3))
+#' dir <- tempfile("petab")
+#' yaml_file <- write_petab(prob, dir)
+#' read_petab(yaml_file)
+#' unlink(dir, recursive = TRUE)
 #' @export
 read_petab <- function(yaml) {
   if (!requireNamespace("yaml", quietly = TRUE)) {

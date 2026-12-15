@@ -21,6 +21,22 @@ cannot simulate it. \code{attach_model()} supplies one (load it afresh with
 \code{\link[=qsp_model]{qsp_model()}}) and re-derives the fit's \code{objective}, so those methods work
 again.
 }
+\examples{
+\dontshow{if (requireNamespace("jsonlite", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
+model <- qsp_model(sbml)
+times <- seq(0, 50, by = 5)
+truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
+obs <- data.frame(time = times, P = qsp_simulate(model, times, values = truth)$P)
+fit <- qsp_fit(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3),
+               method = "nelder-mead", se = FALSE)
+f <- tempfile(fileext = ".json")
+write_qspfit(fit, f)
+fit2 <- attach_model(read_qspfit(f), model)
+head(predict(fit2))
+unlink(f)
+\dontshow{\}) # examplesIf}
+}
 \seealso{
 \code{\link[=read_qspfit]{read_qspfit()}}, \code{\link[=write_qspfit]{write_qspfit()}}
 }

@@ -16,7 +16,7 @@ A \code{\link[=qsp_problem]{qsp_problem()}}.
 Imports a \href{https://petab.readthedocs.io}{PEtab} v1 problem -- an SBML model
 plus observable, measurement, condition and parameter tables linked by a
 YAML file -- as a \code{\link[=qsp_problem]{qsp_problem()}} ready for \code{\link[=qsp_fit]{qsp_fit()}}. Because every PEtab
-observable carries a noise model, the resulting fit uses the −2
+observable carries a noise model, the resulting fit uses the -2
 log-likelihood objective.
 }
 \details{
@@ -31,6 +31,21 @@ non-finite (steady-state) measurement times, condition cells that name
 another parameter, per-row-varying observable/noise parameters, and
 non-Gaussian noise distributions. PEtab priors are ignored with a warning.
 }
+\examples{
+\dontshow{if (requireNamespace("yaml", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+# Write a small PEtab problem, then read it back
+sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
+model <- qsp_model(sbml)
+times <- seq(0, 50, by = 5)
+truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
+obs <- data.frame(time = times, P = qsp_simulate(model, times, values = truth)$P)
+prob <- qsp_problem(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3))
+dir <- tempfile("petab")
+yaml_file <- write_petab(prob, dir)
+read_petab(yaml_file)
+unlink(dir, recursive = TRUE)
+\dontshow{\}) # examplesIf}
+}
 \seealso{
-\code{\link[=qsp_problem]{qsp_problem()}}, \code{\link[=qsp_fit]{qsp_fit()}}
+\code{\link[=write_petab]{write_petab()}}, \code{\link[=qsp_problem]{qsp_problem()}}, \code{\link[=qsp_fit]{qsp_fit()}}
 }

@@ -25,6 +25,12 @@ are expensive or unavailable.
 ## Installation
 
 ```r
+install.packages("qspfit")
+```
+
+or the development version from GitHub:
+
+```r
 # install.packages("remotes")
 remotes::install_github("sn248/qspfit")
 ```

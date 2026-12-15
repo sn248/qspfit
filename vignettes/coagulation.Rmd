@@ -108,7 +108,7 @@ data.frame(
   `qspfit`/`r2sbml` handle a realistically sized QSP model (many species, mass-
   action kinetics, initial assignments and a derived output), not only small
   textbook systems.
-- Model: BioModels [`BIOMD0000000611`](https://www.ebi.ac.uk/biomodels/BIOMD0000000611)
+- Model: BioModels [`BIOMD0000000611`](https://www.biomodels.org/BIOMD0000000611)
   (CC0). Reference: Nayak S. *et al.* (2015), *Using a Systems Pharmacology
   Model of the Blood Coagulation Network to Predict the Effects of Various
   Therapies on Biomarkers*, CPT:PSP 4(7):396–405.

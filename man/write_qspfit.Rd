@@ -38,6 +38,7 @@ reloaded fit is data-only and those methods raise a clear error until a model
 is supplied with \code{\link[=attach_model]{attach_model()}}.
 }
 \examples{
+\dontshow{if (requireNamespace("jsonlite", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
 model <- qsp_model(sbml)
 truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
@@ -49,6 +50,8 @@ f <- tempfile(fileext = ".json")
 write_qspfit(fit, f)
 fit2 <- read_qspfit(f)
 coef(fit2)
+unlink(f)
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \code{\link[=attach_model]{attach_model()}}

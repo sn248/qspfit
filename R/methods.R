@@ -2,6 +2,22 @@
 #'
 #' @param object,x A `qspfit` from [qsp_fit()].
 #' @param ... Unused, or passed on to [qsp_simulate()] by `predict()`.
+#' @return
+#' * `print()` returns `x`, invisibly.
+#' * `summary()` returns a `summary.qspfit` object: a list with the estimates,
+#'   standard errors and 95% confidence intervals (`table`), the objective
+#'   `value` and `objective_type`, the residual SD (`sigma`) for a
+#'   least-squares fit or `aic` and `bic` for a likelihood fit, the optimizer
+#'   `steps`, and the correlation matrix of the estimates (`cor`).
+#' * `coef()` returns a named numeric vector of estimates.
+#' * `vcov()` returns the covariance matrix of the estimates, or `NULL` if
+#'   standard errors were not computed.
+#' * `fitted()` and `residuals()` return numeric vectors with one element per
+#'   row of the fitted data.
+#' * `predict()` returns a data frame as from [qsp_simulate()], with one added
+#'   column per observable.
+#' * `plot()` is called for its side effect, one panel of observations and
+#'   fitted curve per experiment and observable, and returns `x`, invisibly.
 #' @name qspfit-methods
 NULL
 

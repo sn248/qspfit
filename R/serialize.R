@@ -259,6 +259,19 @@ fit_from_data <- function(d, model = NULL) {
 #' @param model A [qsp_model], the same model the fit was built from.
 #' @return The `qspfit` with the model attached.
 #' @seealso [read_qspfit()], [write_qspfit()]
+#' @examplesIf requireNamespace("jsonlite", quietly = TRUE)
+#' sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
+#' model <- qsp_model(sbml)
+#' times <- seq(0, 50, by = 5)
+#' truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
+#' obs <- data.frame(time = times, P = qsp_simulate(model, times, values = truth)$P)
+#' fit <- qsp_fit(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3),
+#'                method = "nelder-mead", se = FALSE)
+#' f <- tempfile(fileext = ".json")
+#' write_qspfit(fit, f)
+#' fit2 <- attach_model(read_qspfit(f), model)
+#' head(predict(fit2))
+#' unlink(f)
 #' @export
 attach_model <- function(fit, model) {
   if (!inherits(fit, "qspfit")) {
@@ -296,7 +309,7 @@ attach_model <- function(fit, model) {
 #' @param ... Further arguments passed to `jsonlite::write_json()`.
 #' @return `write_qspfit()` returns `file` invisibly; `read_qspfit()` returns a
 #'   `qspfit`.
-#' @examples
+#' @examplesIf requireNamespace("jsonlite", quietly = TRUE)
 #' sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
 #' model <- qsp_model(sbml)
 #' truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
@@ -308,6 +321,7 @@ attach_model <- function(fit, model) {
 #' write_qspfit(fit, f)
 #' fit2 <- read_qspfit(f)
 #' coef(fit2)
+#' unlink(f)
 #' @seealso [attach_model()]
 #' @export
 write_qspfit <- function(fit, file, ...) {

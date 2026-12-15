@@ -1,7 +1,7 @@
 Package: qspfit
 Type: Package
 Title: Fit Quantitative Systems Pharmacology Models with Gradient-Free Optimizers
-Version: 0.0.0.9000
+Version: 0.1.0
 Authors@R:
     person(given = "Satyaprakash", family = "Nayak",
            role = c("aut", "cre"),
@@ -9,18 +9,21 @@ Authors@R:
 Description: Estimates parameters of Quantitative Systems Pharmacology
     ('QSP') models read from 'SBML' files with the 'r2sbml' package. The
     model is converted to 'deSolve' code, simulated, and fitted to observed
-    data by minimising a least-squares objective with gradient-free
-    optimizers: CMA-ES, simulated annealing, differential evolution,
-    particle swarm, conventional neuro-evolution and SPSA from the
-    'ensmallen' C++ library (through 'RcppEnsmallen'), and Nelder-Mead,
-    BOBYQA and Subplex from R.
+    data by minimising a least-squares objective, or a -2 log-likelihood
+    when a noise model is given, with gradient-free optimizers: CMA-ES,
+    simulated annealing, differential evolution, particle swarm,
+    conventional neuro-evolution and SPSA from the 'ensmallen' C++ library
+    (through 'RcppEnsmallen'), and Nelder-Mead, BOBYQA and Subplex from R.
+    Fitting problems can be imported from and
+    exported to the 'PEtab' format (Schmiester et al. (2021)
+    <doi:10.1371/journal.pcbi.1008646>).
 License: GPL (>= 2)
 Encoding: UTF-8
 Language: en-GB
 Imports:
     deSolve,
     graphics,
-    r2sbml,
+    r2sbml (>= 0.3.0),
     Rcpp (>= 1.0.0),
     S7,
     stats,
@@ -36,8 +39,9 @@ Suggests:
     nloptr,
     rmarkdown,
     testthat (>= 3.0.0),
+    withr,
     yaml
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2

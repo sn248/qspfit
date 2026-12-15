@@ -44,6 +44,7 @@ if the output must pass \code{petablint}; the bounds are written through as give
 }
 
 \examples{
+\dontshow{if (requireNamespace("yaml", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
 model <- qsp_model(sbml)
 truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
@@ -52,6 +53,8 @@ obs <- data.frame(time = times, P = qsp_simulate(model, times, values = truth)$P
 prob <- qsp_problem(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3))
 dir <- tempfile("petab")
 write_petab(prob, dir)
+unlink(dir, recursive = TRUE)
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \code{\link[=read_petab]{read_petab()}}

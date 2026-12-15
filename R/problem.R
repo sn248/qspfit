@@ -207,6 +207,14 @@ rebuild_problem <- function(problem, start, lower, upper, scale,
 #'   estimated parameters. The new bounds must still bracket the start values.
 #' @return A new `qsp_problem` with the bounds replaced.
 #' @seealso [fix_parameters()], [free_parameters()]
+#' @examples
+#' sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
+#' model <- qsp_model(sbml)
+#' times <- seq(0, 50, by = 5)
+#' truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
+#' obs <- data.frame(time = times, P = qsp_simulate(model, times, values = truth)$P)
+#' prob <- qsp_problem(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3))
+#' set_bounds(prob, lower = c(veq_kon = 1e4), upper = c(veq_kon = 1e8))
 #' @export
 set_bounds <- function(problem, lower = NULL, upper = NULL) {
   stopifnot(S7::S7_inherits(problem, qsp_problem))
@@ -236,6 +244,16 @@ set_bounds <- function(problem, lower = NULL, upper = NULL) {
 #' @return A new `qsp_problem` with those parameters fixed. At least one
 #'   parameter must remain estimated.
 #' @seealso [free_parameters()], [set_bounds()]
+#' @examples
+#' sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
+#' model <- qsp_model(sbml)
+#' times <- seq(0, 50, by = 5)
+#' truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
+#' obs <- data.frame(time = times, P = qsp_simulate(model, times, values = truth)$P)
+#' prob <- qsp_problem(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3))
+#' fix_parameters(prob, c(vcat_kcat = 0.1))
+#' # or fix at the current start value
+#' fix_parameters(prob, "vcat_kcat")
 #' @export
 fix_parameters <- function(problem, values) {
   stopifnot(S7::S7_inherits(problem, qsp_problem))
@@ -276,6 +294,15 @@ fix_parameters <- function(problem, values) {
 #'   freed parameters; the usual defaults apply otherwise (see [qsp_fit()]).
 #' @return A new `qsp_problem` with those parameters estimated.
 #' @seealso [fix_parameters()], [set_bounds()]
+#' @examples
+#' sbml <- system.file("examples", "sbmlsimple.xml", package = "r2sbml")
+#' model <- qsp_model(sbml)
+#' times <- seq(0, 50, by = 5)
+#' truth <- c(veq_kon = 1e6, vcat_kcat = 0.1)
+#' obs <- data.frame(time = times, P = qsp_simulate(model, times, values = truth)$P)
+#' prob <- qsp_problem(model, obs, start = c(veq_kon = 3e5, vcat_kcat = 0.3))
+#' fixed <- fix_parameters(prob, c(vcat_kcat = 0.1))
+#' free_parameters(fixed, "vcat_kcat")
 #' @export
 free_parameters <- function(problem, names, lower = NULL, upper = NULL,
                             scale = NULL) {
