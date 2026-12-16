@@ -2,6 +2,12 @@
 
 First CRAN release.
 
+## Vignettes
+
+- `vignette("reproducing-results")` reproduces published results for three
+  BioModels entries: a refit of STAT5 dimerization to the original data, the
+  EGF-Akt-S6 dose response, and the steady states of a beta-cell mass model.
+
 ## Default optimizer
 
 - `qsp_fit()` now defaults to `method = c("cmaes", "nelder-mead")` instead of
