@@ -14,10 +14,12 @@ Description: Estimates parameters of Quantitative Systems Pharmacology
     simulated annealing, differential evolution, particle swarm,
     conventional neuro-evolution and SPSA from the 'ensmallen' C++ library
     (through 'RcppEnsmallen'), and Nelder-Mead, BOBYQA and Subplex from R.
-    Fitting problems can be imported from and
-    exported to the 'PEtab' format (Schmiester et al. (2021)
+    Fitting problems can be imported from and exported to the 'PEtab' format
+    (Schmiester et al. (2021)
     <doi:10.1371/journal.pcbi.1008646>).
 License: GPL (>= 2)
+URL: https://github.com/sn248/qspfit
+BugReports: https://github.com/sn248/qspfit/issues
 Encoding: UTF-8
 Language: en-GB
 Imports:
