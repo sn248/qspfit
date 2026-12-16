@@ -59,7 +59,7 @@ validated object. It is the input \code{qsp_fit()} fits:
 }
 \details{
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{prob <- qsp_problem(model, data, start = c(k = 1), observables = ...)
-fit  <- qsp_fit(prob, method = "cmaes")
+fit  <- qsp_fit(prob)
 }\if{html}{\out{</div>}}
 
 Building a problem runs every consistency check up front (the data names

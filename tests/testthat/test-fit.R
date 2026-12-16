@@ -36,6 +36,17 @@ test_that("every optimizer reaches the least-squares optimum", {
   }
 })
 
+test_that("the default method reaches the optimum", {
+  # CMA-ES alone often stops early, so the default must include a polish.
+  for (seed in 1:2) {
+    fit <- qsp_fit(m, obs, start = start, error = "log", seed = seed, se = FALSE)
+    expect_equal(coef(fit), truth, tolerance = 1e-3)
+  }
+  one <- qsp_fit(m, obs, start = start["vcat_kcat"], fixed = truth["veq_kon"],
+                 error = "log", seed = 1, se = FALSE)
+  expect_equal(coef(one), truth["vcat_kcat"], tolerance = 1e-3)
+})
+
 test_that("chained methods polish to the exact optimum with standard errors", {
   fit <- qsp_fit(m, obs, start = start, method = c("cmaes", "nelder-mead"),
                  error = "log", seed = 1)

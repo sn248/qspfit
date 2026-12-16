@@ -11,7 +11,7 @@ qsp_fit(
   lower = NULL,
   upper = NULL,
   scale = "log",
-  method = "cmaes",
+  method = c("cmaes", "nelder-mead"),
   control = list(),
   error = c("ls", "log", "relative"),
   observables = list(),
@@ -42,7 +42,8 @@ unbounded) or vectors in the order of \code{start}.}
 \item{scale}{\code{"log"} or \code{"linear"}, either one value for all or a named
 vector.}
 
-\item{method}{Optimizer(s); see the Optimizers section.}
+\item{method}{Optimizer(s), run in turn; see the Optimizers section. The
+default is a CMA-ES search followed by a Nelder-Mead polish.}
 
 \item{control}{Optimizer settings; see the Optimizers section.}
 
@@ -134,7 +135,11 @@ From 'ensmallen' (via 'RcppEnsmallen'):
 \itemize{
 \item \code{"cmaes"}: covariance matrix adaptation evolution strategy. Controls:
 \code{lambda} (population, 0 = automatic), \code{max_iter}, \code{tolerance},
-\code{step_size} (initial sigma on the internal scale, default 0.5).
+\code{step_size} (initial sigma on the internal scale, default 0.5). Do not
+rely on it alone: a known bug in 'ensmallen' (present in 3.11.2; see
+\url{https://github.com/mlpack/ensmallen/issues/472}) makes its step size
+diverge, so it often stops before reaching the optimum. Follow it with a
+local method, as the default does.
 \item \code{"sa"}: simulated annealing with an exponential schedule. Controls:
 \code{lambda} (cooling rate), \code{max_iter}, \code{init_temp}, \code{init_moves},
 \code{move_ctrl_sweep}, \code{tolerance}, \code{max_tolerance_sweep}, \code{max_move_coef},
@@ -164,7 +169,8 @@ estimated quantities). Controls: \code{max_eval}, \code{rhobeg}, \code{rhoend}.
 }
 
 Every method also accepts \code{max_eval}, a budget of objective evaluations
-(0 = none for the ensmallen methods). Several methods can be given; they
+(0 = none for the ensmallen methods). It applies to each method in turn,
+not to their total. Several methods can be given; they
 run in turn, each starting from the best point of the one before, which
 is a convenient way to follow a global search (\code{"cmaes"}, \code{"de"},
 \code{"pso"}) by a local polish (\code{"nelder-mead"}, \code{"bobyqa"}). With more than

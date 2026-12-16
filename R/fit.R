@@ -36,7 +36,11 @@
 #' From 'ensmallen' (via 'RcppEnsmallen'):
 #' * `"cmaes"`: covariance matrix adaptation evolution strategy. Controls:
 #'   `lambda` (population, 0 = automatic), `max_iter`, `tolerance`,
-#'   `step_size` (initial sigma on the internal scale, default 0.5).
+#'   `step_size` (initial sigma on the internal scale, default 0.5). Do not
+#'   rely on it alone: a known bug in 'ensmallen' (present in 3.11.2; see
+#'   <https://github.com/mlpack/ensmallen/issues/472>) makes its step size
+#'   diverge, so it often stops before reaching the optimum. Follow it with a
+#'   local method, as the default does.
 #' * `"sa"`: simulated annealing with an exponential schedule. Controls:
 #'   `lambda` (cooling rate), `max_iter`, `init_temp`, `init_moves`,
 #'   `move_ctrl_sweep`, `tolerance`, `max_tolerance_sweep`, `max_move_coef`,
@@ -63,7 +67,8 @@
 #'   `max_eval`, `tolerance`.
 #'
 #' Every method also accepts `max_eval`, a budget of objective evaluations
-#' (0 = none for the ensmallen methods). Several methods can be given; they
+#' (0 = none for the ensmallen methods). It applies to each method in turn,
+#' not to their total. Several methods can be given; they
 #' run in turn, each starting from the best point of the one before, which
 #' is a convenient way to follow a global search (`"cmaes"`, `"de"`,
 #' `"pso"`) by a local polish (`"nelder-mead"`, `"bobyqa"`). With more than
@@ -81,7 +86,8 @@
 #'   unbounded) or vectors in the order of `start`.
 #' @param scale `"log"` or `"linear"`, either one value for all or a named
 #'   vector.
-#' @param method Optimizer(s); see the Optimizers section.
+#' @param method Optimizer(s), run in turn; see the Optimizers section. The
+#'   default is a CMA-ES search followed by a Nelder-Mead polish.
 #' @param control Optimizer settings; see the Optimizers section.
 #' @param error Residual: `"ls"`, `sqrt(w) * (obs - pred)`; `"log"`,
 #'   `sqrt(w) * (log(obs) - log(pred))`; `"relative"`,
@@ -130,7 +136,8 @@
 #' summary(fit)
 #' @export
 qsp_fit <- function(model, data, start, lower = NULL, upper = NULL,
-                    scale = "log", method = "cmaes", control = list(),
+                    scale = "log", method = c("cmaes", "nelder-mead"),
+                    control = list(),
                     error = c("ls", "log", "relative"), observables = list(),
                     conditions = NULL, fixed = NULL, t0 = 0, sim = list(),
                     se = TRUE, seed = NULL, trace = FALSE) {
