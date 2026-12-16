@@ -10,6 +10,14 @@ Load a model from SBML with \code{\link[=qsp_model]{qsp_model()}} (converted by 
 simulate it with \code{\link[=qsp_simulate]{qsp_simulate()}} and estimate its parameters from
 observed data with \code{\link[=qsp_fit]{qsp_fit()}}.
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/sn248/qspfit}
+  \item Report bugs at \url{https://github.com/sn248/qspfit/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Satyaprakash Nayak \email{satyaprakash.nayak@gmail.com}
 
