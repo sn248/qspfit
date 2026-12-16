@@ -12,7 +12,7 @@ are expensive or unavailable.
 
 | `method`        | Algorithm                                   | Source                          |
 | --------------- | ------------------------------------------- | ------------------------------- |
-| `"cmaes"`       | CMA-ES (default)                            | ensmallen, via RcppEnsmallen    |
+| `"cmaes"`       | CMA-ES                                      | ensmallen, via RcppEnsmallen    |
 | `"de"`          | differential evolution                      | ensmallen                       |
 | `"pso"`         | local-best particle swarm                   | ensmallen                       |
 | `"sa"`          | simulated annealing                         | ensmallen                       |
@@ -21,6 +21,11 @@ are expensive or unavailable.
 | `"nelder-mead"` | Nelder-Mead simplex                         | `stats::optim()`                |
 | `"bobyqa"`      | BOBYQA (quadratic model)                    | `minqa` (optional)              |
 | `"sbplx"`       | Subplex                                     | `nloptr` (optional)             |
+
+The default is `c("cmaes", "nelder-mead")`: a CMA-ES search followed by a
+Nelder-Mead polish. Avoid `"cmaes"` on its own for now, because a
+[bug in ensmallen](https://github.com/mlpack/ensmallen/issues/472) often stops
+it before the optimum.
 
 ## Installation
 
@@ -92,7 +97,7 @@ What else `qsp_fit()` can do:
   of parameters, so the initial values stay consistent.
 - **Standard errors** come from a finite-difference Jacobian of the
   residuals at the optimum (`se = TRUE`).
-- **Evaluation budget**: `control = list(max_eval = 2000)` limits any
+- **Evaluation budget**: `control = list(max_eval = 2000)` limits each
   optimizer. Settings for each method are listed in `?qsp_fit`.
 
 ## Limitations

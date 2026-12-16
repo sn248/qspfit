@@ -2,6 +2,14 @@
 
 First CRAN release.
 
+## Default optimizer
+
+- `qsp_fit()` now defaults to `method = c("cmaes", "nelder-mead")` instead of
+  `"cmaes"`. A bug in the 'ensmallen' library
+  (<https://github.com/mlpack/ensmallen/issues/472>) makes the CMA-ES step size
+  diverge, so on its own it often stops before the optimum; the Nelder-Mead
+  polish then finishes the fit.
+
 ## Structured problem format
 
 A general, validated way to describe a fitting problem — observables, data,

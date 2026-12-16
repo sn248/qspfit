@@ -20,7 +20,7 @@
 #'
 #' ```r
 #' prob <- qsp_problem(model, data, start = c(k = 1), observables = ...)
-#' fit  <- qsp_fit(prob, method = "cmaes")
+#' fit  <- qsp_fit(prob)
 #' ```
 #'
 #' Building a problem runs every consistency check up front (the data names
