@@ -10,6 +10,13 @@ First CRAN release.
   diverge, so on its own it often stops before the optimum; the Nelder-Mead
   polish then finishes the fit.
 
+## Bug fixes
+
+- The `objective` element of a fit with a noise model now returns the full
+  -2 log-likelihood, matching `fit$value`. It left out the log-variance term,
+  so profiles of noise parameters, or of anything the noise depends on, were
+  wrong. Estimates and standard errors were not affected.
+
 ## Structured problem format
 
 A general, validated way to describe a fitting problem — observables, data,

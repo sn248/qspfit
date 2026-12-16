@@ -215,7 +215,7 @@ fit_problem <- function(problem, method, control, se, seed, trace, call) {
   n <- length(r)
   p <- nrow(spec)
   likelihood <- !is.null(attr(r, "logdet"))
-  value <- sum(r^2) + (attr(r, "logdet") %||% 0)
+  value <- objective_value(r)
   unc <- if (se) uncertainty(theta, spec, resid_fun, value, n, p, likelihood) else NULL
 
   structure(list(
@@ -257,7 +257,7 @@ make_fit_objective <- function(model, data, conditions, error, t0, sim,
                                  observables, obs_pars, fixed)
   function(values) {
     r <- resid_fun(values[spec$name])
-    if (is.null(r)) NA_real_ else sum(r^2)
+    if (is.null(r)) NA_real_ else objective_value(r)
   }
 }
 
@@ -532,6 +532,10 @@ make_residual_fun <- function(model, data, conditions, error, t0, sim,
   }
 }
 
+# The objective for a residual vector from make_residual_fun(): the sum of
+# squares, plus the log-variance term when a noise model is active.
+objective_value <- function(r) sum(r^2) + (attr(r, "logdet") %||% 0)
+
 # Objective on the internal scale, tracking the best point seen.
 make_objective <- function(spec, resid_fun, fail_value = 1e100, trace = FALSE) {
   n_eval <- 0
@@ -547,9 +551,7 @@ make_objective <- function(spec, resid_fun, fail_value = 1e100, trace = FALSE) {
     viol <- sum(((g - g_in) / spec$width)^2)
     theta <- g_to_theta(g_in, spec)
     r <- resid_fun(theta)
-    # Objective = sum of squared residuals, plus the log-determinant term
-    # (0 unless a noise model makes this a -2 log-likelihood).
-    value <- if (is.null(r)) fail_value else sum(r^2) + (attr(r, "logdet") %||% 0)
+    value <- if (is.null(r)) fail_value else objective_value(r)
     if (viol > 0 && value < fail_value) {
       # Penalise leaving the box. The multiplicative form keeps a sum of
       # squares scale-free; a likelihood objective can be negative, so add.
@@ -671,7 +673,7 @@ uncertainty <- function(theta, spec, resid_fun, value, n, p,
                 1e-3 * ifelse(theta != 0, abs(theta), spec$width))
     obj_g <- function(gv) {
       rr <- resid_fun(g_to_theta(gv, spec))
-      if (is.null(rr)) NA_real_ else sum(rr^2) + (attr(rr, "logdet") %||% 0)
+      if (is.null(rr)) NA_real_ else objective_value(rr)
     }
     H <- fd_hessian(obj_g, g, h)
     if (any(!is.finite(H))) return(failed())
