@@ -1,0 +1,60 @@
+url: https://sn248.github.io/qspfit/
+
+template:
+  bootstrap: 5
+  bslib:
+    primary: '#0F6E56'
+    code_font:
+      google: JetBrains Mono
+
+home:
+  title: Fit QSP models with gradient-free optimizers
+  description: |
+    Read a Quantitative Systems Pharmacology model from SBML, simulate it with deSolve, and estimate its parameters from data with gradient-free optimizers.
+
+navbar:
+  structure:
+    left:
+    - intro
+    - reference
+    - articles
+    - news
+    right:
+    - search
+    - github
+
+articles:
+- title: Articles
+  navbar: ~
+  contents:
+  - gprotein
+  - coagulation
+  - reproducing-results
+
+reference:
+- title: Loading and simulating a model
+  contents:
+  - qsp_model
+  - qsp_simulate
+- title: Fitting
+  desc: Estimate parameters, then inspect, predict from and plot the fit.
+  contents:
+  - qsp_fit
+  - qspfit-methods
+- title: Describing a fitting problem
+  desc: |
+    Map model output to measured quantities, and bundle model, data, conditions and parameters into one validated object.
+  contents:
+  - qsp_observable
+  - qsp_problem
+  - set_bounds
+  - fix_parameters
+  - free_parameters
+- title: PEtab import and export
+  contents:
+  - read_petab
+  - write_petab
+- title: Saving and reloading fits
+  contents:
+  - write_qspfit
+  - attach_model
