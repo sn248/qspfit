@@ -2,6 +2,12 @@
 
 First CRAN release.
 
+## Vignettes
+
+- `vignette("reproducing-results")` reproduces published results for three
+  BioModels entries: a refit of STAT5 dimerization to the original data, the
+  EGF-Akt-S6 dose response, and the steady states of a beta-cell mass model.
+
 ## Default optimizer
 
 - `qsp_fit()` now defaults to `method = c("cmaes", "nelder-mead")` instead of
@@ -9,6 +15,13 @@ First CRAN release.
   (<https://github.com/mlpack/ensmallen/issues/472>) makes the CMA-ES step size
   diverge, so on its own it often stops before the optimum; the Nelder-Mead
   polish then finishes the fit.
+
+## Bug fixes
+
+- The `objective` element of a fit with a noise model now returns the full
+  -2 log-likelihood, matching `fit$value`. It left out the log-variance term,
+  so profiles of noise parameters, or of anything the noise depends on, were
+  wrong. Estimates and standard errors were not affected.
 
 ## Structured problem format
 

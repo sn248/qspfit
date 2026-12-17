@@ -37,3 +37,22 @@ Obtained from the BioModels database, model
 The BioModels SBML export (SBML L2V4) is bundled unmodified. Used by the
 `coagulation` vignette, which reproduces the baseline thrombin-generation
 curve.
+
+## Files used by the `reproducing-results` vignette
+
+Three more SBML models from the BioModels database, bundled unmodified under
+the same CC0 1.0 terms:
+
+| File | Entry | Publication |
+| --- | --- | --- |
+| `Boehm2014_STAT5.xml` | `BIOMD0000000591` | <https://doi.org/10.1021/pr5006923> |
+| `Fujita2010_AktSignalling.xml` | `BIOMD0000000262` | <https://doi.org/10.1126/scisignal.2000810> |
+| `Topp2000_BetaCellMass.xml` | `BIOMD0000000341` | <https://doi.org/10.1006/jtbi.2000.2150> |
+
+`Boehm2014_STAT5_data.csv` and `Fujita2010_AktSignalling_data.csv` hold the
+measurements from those two publications, reshaped from the PEtab benchmark
+collection (problems `Boehm_JProteomeRes2014` and `Fujita_SciSignal2010`,
+<https://github.com/PEtab-dev/petab-benchmark-problems>, commit `4990095`;
+BSD 3-Clause, copyright (c) 2020 Benchmarking-Initiative; full licence text in
+`LICENSE-petab-benchmark.txt`). The `reference`
+column of the first is the collection's own simulation of its best-known fit.

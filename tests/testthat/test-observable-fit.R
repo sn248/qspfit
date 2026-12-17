@@ -105,6 +105,25 @@ test_that("an estimated noise sd is recovered under a -2 log-likelihood", {
   expect_true(is.finite(s$aic) && is.finite(s$bic))
 })
 
+test_that("the objective element includes the log-variance term", {
+  obs <- simulated_data(mo, truth, times, "P")
+  obs$P <- obs$P * rep(c(0.95, 1.05), length.out = nrow(obs))
+  fit <- qsp_fit(mo, obs, start = c(start, b = 0.15),
+                 observables = list(P = qsp_observable(~ P, noise = ~ b * pred)),
+                 method = "nelder-mead", se = FALSE)
+  expect_equal(fit$objective(coef(fit)), fit$value)
+  # Without that term, a larger noise sd always looks better.
+  worse <- coef(fit)
+  worse[["b"]] <- 10 * worse[["b"]]
+  expect_gt(fit$objective(worse), fit$value)
+
+  skip_if_not_installed("jsonlite")
+  f <- withr::local_tempfile(fileext = ".json")
+  write_qspfit(fit, f)
+  fit2 <- read_qspfit(f)
+  expect_equal(fit2$objective(coef(fit2)), fit2$value)
+})
+
 test_that("qsp_fit guards observable and objective combinations", {
   obs <- simulated_data(mo, truth, times, "P")
   # an observable naming a quantity not in the data
