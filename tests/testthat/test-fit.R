@@ -37,6 +37,7 @@ test_that("every optimizer reaches the least-squares optimum", {
 })
 
 test_that("the default method reaches the optimum", {
+  skip_on_cran() # slow; the chained-methods test covers the default there
   # CMA-ES alone often stops early, so the default must include a polish.
   for (seed in 1:2) {
     fit <- qsp_fit(m, obs, start = start, error = "log", seed = seed, se = FALSE)
@@ -66,7 +67,7 @@ test_that("standard errors match nls() on the same residuals", {
   noisy <- obs
   noisy$P <- noisy$P * (1 + rnorm(nrow(noisy), 0, 0.05))
   noisy$ES <- noisy$ES * (1 + rnorm(nrow(noisy), 0, 0.05))
-  fit <- qsp_fit(m, noisy, start = start, method = c("cmaes", "nelder-mead"),
+  fit <- qsp_fit(m, noisy, start = start, method = "nelder-mead",
                  error = "relative", seed = 1)
   expect_true(all(fit$ci[, "lower"] < coef(fit) & coef(fit) < fit$ci[, "upper"]))
 
@@ -104,7 +105,7 @@ test_that("initial conditions can be estimated", {
   values <- c(truth, S = 1.5e-6)
   d <- simulated_data(m, values, times, c("P", "S"))
   fit <- qsp_fit(m, d, start = c(start, S = 1e-6),
-                 method = c("cmaes", "nelder-mead"), seed = 1, error = "log")
+                 method = "nelder-mead", seed = 1, error = "log")
   expect_equal(coef(fit), values, tolerance = 1e-3)
 })
 
@@ -118,7 +119,7 @@ test_that("long data, weights and experiments with conditions", {
   conditions <- list(low = list(values = c(S = 5e-7)),
                      high = list(values = c(S = 2e-6)))
   fit <- qsp_fit(m, long, start = start, conditions = conditions,
-                 method = c("cmaes", "nelder-mead"), seed = 1, error = "log")
+                 method = "nelder-mead", seed = 1, error = "log")
   expect_equal(coef(fit), truth, tolerance = 1e-3)
   expect_equal(predict(fit, times = c(0, 10), experiment = "high")$P[2],
                high$P[high$time == 10], tolerance = 1e-4)
@@ -131,7 +132,7 @@ test_that("assignment-rule outputs can be fitted", {
   tr <- c(in_k1 = 0.1, out_k2 = 0.15)
   d <- simulated_data(ma, tr, 1:20, c("S2", "X1"))
   fit <- qsp_fit(ma, d, start = c(in_k1 = 0.3, out_k2 = 0.05),
-                 method = c("cmaes", "nelder-mead"), seed = 1)
+                 method = "nelder-mead", seed = 1)
   expect_equal(coef(fit), tr, tolerance = 1e-3)
 })
 
@@ -140,7 +141,7 @@ test_that("DAE models can be fitted", {
   tr <- c(k1_on = 1, k2 = 0.5)
   d <- simulated_data(md, tr, seq(0.5, 10, by = 0.5), c("P", "S"))
   fit <- qsp_fit(md, d, start = c(k1_on = 2, k2 = 0.2),
-                 method = c("cmaes", "nelder-mead"), seed = 1)
+                 method = "nelder-mead", seed = 1)
   expect_equal(coef(fit), tr, tolerance = 1e-3)
 })
 

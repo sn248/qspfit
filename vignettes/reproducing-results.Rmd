@@ -123,7 +123,7 @@ fit <- qsp_fit(
   upper = c(1e5 * to_biomodels, sds * 10),
   observables = observables,
   method = c("bobyqa", "sbplx"),
-  control = list(sbplx = list(max_eval = 2000)),
+  control = list(bobyqa = list(max_eval = 810), sbplx = list(max_eval = 500)),
   sim = list(method = "bdf", atol = 1e-6),     # the model is stiff
   se = FALSE
 )
@@ -178,7 +178,7 @@ where the response is fast.
 This likelihood has false minima. From the same start, `"sbplx"` alone stopped
 at a visibly worse fit. The default CMA-ES followed by `"sbplx"` was more
 reliable, reaching the published optimum for each of three seeds, but took
-about twice as long:
+several times as long:
 
 ```{r stat5-global, eval = FALSE}
 qsp_fit(..., method = c("cmaes", "sbplx"), seed = 1)

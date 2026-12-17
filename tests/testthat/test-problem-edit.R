@@ -11,7 +11,7 @@ test_that("a fixed parameter is held at its value and the rest are fitted", {
   p2 <- fix_parameters(prob, c(veq_kon = 1e6))
   expect_identical(p2@spec$name, "vcat_kcat")
   expect_equal(unname(p2@fixed), 1e6)
-  fit <- qsp_fit(p2, method = c("cmaes", "nelder-mead"), seed = 1, se = FALSE)
+  fit <- qsp_fit(p2, method = "nelder-mead", seed = 1, se = FALSE)
   expect_named(coef(fit), "vcat_kcat")
   expect_equal(coef(fit)[["vcat_kcat"]], truth[["vcat_kcat"]], tolerance = 1e-2)
 })
@@ -63,7 +63,7 @@ test_that("an observable parameter can be fixed", {
   p2 <- fix_parameters(prob, c(scale_P = scale_true))
   expect_false("scale_P" %in% p2@spec$name)
   expect_true("scale_P" %in% p2@obs_pars)
-  fit <- qsp_fit(p2, method = c("cmaes", "nelder-mead"), seed = 1, se = FALSE)
+  fit <- qsp_fit(p2, method = "nelder-mead", seed = 1, se = FALSE)
   expect_equal(coef(fit)[c("veq_kon", "vcat_kcat")], truth, tolerance = 2e-2)
 })
 

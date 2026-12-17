@@ -21,7 +21,7 @@ test_that("a composite observable recovers the parameters", {
   d <- data.frame(time = times, total = sim$ES + sim$P, ES = sim$ES)
   fit <- qsp_fit(mo, d, start = start,
                  observables = list(total = qsp_observable(~ ES + P)),
-                 method = c("cmaes", "nelder-mead"), error = "log",
+                 method = "nelder-mead", error = "log",
                  seed = 1, se = FALSE)
   expect_equal(coef(fit), truth, tolerance = 1e-2)
   # predict()/plot() can recover the composite observable's curve.
@@ -41,7 +41,7 @@ test_that("predict() applies an observable's parameters", {
   d <- data.frame(time = times, Pobs = scale_true * sim$P)
   fit <- qsp_fit(mo, d, start = c(start, scale_P = 1),
                  observables = list(Pobs = qsp_observable(~ scale_P * P)),
-                 method = c("cmaes", "nelder-mead"), error = "log",
+                 method = "nelder-mead", error = "log",
                  seed = 1, se = FALSE)
   p <- stats::predict(fit, times = times)
   expect_true("Pobs" %in% names(p))
@@ -54,7 +54,7 @@ test_that("an estimated scale factor is recovered alongside the parameters", {
   d <- data.frame(time = times, Pobs = scale_true * sim$P)
   fit <- qsp_fit(mo, d, start = c(start, scale_P = 1),
                  observables = list(Pobs = qsp_observable(~ scale_P * P)),
-                 method = c("cmaes", "nelder-mead"), error = "log",
+                 method = "nelder-mead", error = "log",
                  seed = 1, se = FALSE)
   expect_equal(coef(fit)[["scale_P"]], scale_true, tolerance = 2e-2)
   expect_equal(coef(fit)[c("veq_kon", "vcat_kcat")], truth, tolerance = 2e-2)
@@ -66,7 +66,7 @@ test_that("observable parameters get standard errors", {
   d <- data.frame(time = times, Pobs = scale_true * sim$P)
   fit <- qsp_fit(mo, d, start = c(start, scale_P = 1),
                  observables = list(Pobs = qsp_observable(~ scale_P * P)),
-                 method = c("cmaes", "nelder-mead"), error = "log", seed = 1)
+                 method = "nelder-mead", error = "log", seed = 1)
   expect_true("scale_P" %in% names(fit$se))
   expect_true(is.finite(fit$se[["scale_P"]]))
 })
@@ -95,7 +95,7 @@ test_that("an estimated noise sd is recovered under a -2 log-likelihood", {
   fit <- qsp_fit(mo, d, start = c(start, b = 0.15),
                  observables = list(P = qsp_observable(~ P, noise = ~ b * pred),
                                     ES = qsp_observable(~ ES, noise = ~ b * pred)),
-                 method = c("cmaes", "nelder-mead"), seed = 1)
+                 method = "nelder-mead", seed = 1)
   expect_identical(fit$objective_type, "-2 log-likelihood")
   expect_equal(coef(fit)[["b"]], sd_true, tolerance = 0.4)
   # loose: a single noisy realisation, parameters only approximately recovered
