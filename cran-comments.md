@@ -8,7 +8,7 @@ This is a new submission.
 * GitHub Actions:
   * macOS (arm64), R 4.6.2
   * Windows, R 4.6.2
-  * Ubuntu, R-devel (2026-12-14 r91092), R 4.6.2 and R 4.5.3
+  * Ubuntu, R-devel (2026-12-15 r91103), R 4.6.2 and R 4.5.3
 
 ## R CMD check results
 
