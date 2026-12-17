@@ -30,7 +30,7 @@ test_that("a problem carries observables through to predict()", {
   d <- data.frame(time = times, total = sim$ES + sim$P, ES = sim$ES)
   prob <- qsp_problem(mo, d, start = start, error = "log",
                       observables = list(total = qsp_observable(~ ES + P)))
-  fit <- qsp_fit(prob, method = c("cmaes", "nelder-mead"), seed = 1, se = FALSE)
+  fit <- qsp_fit(prob, method = "nelder-mead", seed = 1, se = FALSE)
   expect_equal(coef(fit), truth, tolerance = 1e-2)
   p <- stats::predict(fit, times = times)
   expect_equal(p$total, p$ES + p$P)

@@ -83,7 +83,7 @@ test_that("a PEtab problem fits under the -2 log-likelihood", {
   skip_if_not_installed("yaml")
   dir <- withr::local_tempdir()
   prob <- read_petab(standard_problem(dir))
-  fit <- qsp_fit(prob, method = c("cmaes", "nelder-mead"), seed = 1)
+  fit <- qsp_fit(prob, method = "nelder-mead", seed = 1)
   expect_identical(fit$objective_type, "-2 log-likelihood")
   expect_equal(coef(fit)[c("veq_kon", "vcat_kcat")], truth, tolerance = 0.2)
   expect_true(is.finite(fit$se[["sigma_P"]]))

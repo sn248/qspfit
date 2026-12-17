@@ -95,7 +95,7 @@ test_that("a composite observable with a noise model round-trips", {
     qsp_fit(mo, d, start = c(start, sigma = 0.1),
             observables = list(total = qsp_observable(
               ~ ES + P, noise = ~ sigma * pred)),
-            method = c("cmaes", "nelder-mead"), seed = 1))
+            method = "nelder-mead", seed = 1))
   fit2 <- roundtrip(fit)
 
   expect_equal(fit2$objective_type, "-2 log-likelihood")

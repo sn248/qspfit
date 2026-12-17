@@ -90,7 +90,7 @@ test_that("non-unit weights become per-row noise parameters", {
 
 test_that("a fit writes its estimates as the nominal values", {
   obs <- simulated_data(mo, truth, times, "P")
-  fit <- qsp_fit(mo, obs, start = start, method = c("cmaes", "nelder-mead"),
+  fit <- qsp_fit(mo, obs, start = start, method = "nelder-mead",
                  error = "log", se = FALSE, seed = 1)
   dir <- tempfile("petab")
   write_petab(fit, dir)
