@@ -53,5 +53,6 @@ the same CC0 1.0 terms:
 measurements from those two publications, reshaped from the PEtab benchmark
 collection (problems `Boehm_JProteomeRes2014` and `Fujita_SciSignal2010`,
 <https://github.com/PEtab-dev/petab-benchmark-problems>, commit `4990095`;
-BSD 3-Clause, copyright (c) 2020 Benchmarking-Initiative). The `reference`
+BSD 3-Clause, copyright (c) 2020 Benchmarking-Initiative; full licence text in
+`LICENSE-petab-benchmark.txt`). The `reference`
 column of the first is the collection's own simulation of its best-known fit.

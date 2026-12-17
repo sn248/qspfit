@@ -19,11 +19,16 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Satyaprakash Nayak \email{satyaprakash.nayak@gmail.com}
+\strong{Maintainer}: Satyaprakash Nayak \email{satyaprakash.nayak@gmail.com} [copyright holder]
 
 Authors:
 \itemize{
-  \item Satyaprakash Nayak \email{satyaprakash.nayak@gmail.com}
+  \item Satyaprakash Nayak \email{satyaprakash.nayak@gmail.com} [copyright holder]
+}
+
+Other contributors:
+\itemize{
+  \item Benchmarking-Initiative (Copyright holder of the PEtab benchmark data in inst/extdata; see LICENSE-petab-benchmark.txt there) [copyright holder]
 }
 
 }
