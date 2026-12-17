@@ -145,8 +145,8 @@ summary(fit)
 #> 
 #> $steps
 #>        method      value n_eval seconds
-#> 1       cmaes 0.01110171    370   5.219
-#> 2 nelder-mead 0.01110159     30   0.400
+#> 1       cmaes 0.01110171    370   4.252
+#> 2 nelder-mead 0.01110159     30   0.338
 #> 
 #> $error
 #> [1] "ls"

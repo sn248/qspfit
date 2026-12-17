@@ -207,8 +207,8 @@ quantities.</p>
 <span><span class="op">)</span></span>
 <span><span class="va">fit</span><span class="op">$</span><span class="va">steps</span></span>
 <span><span class="co">#&gt;   method    value n_eval seconds</span></span>
-<span><span class="co">#&gt; 1 bobyqa 188.7659    812   8.571</span></span>
-<span><span class="co">#&gt; 2  sbplx 188.2284    502   4.264</span></span></code></pre></div>
+<span><span class="co">#&gt; 1 bobyqa 188.7659    812   7.174</span></span>
+<span><span class="co">#&gt; 2  sbplx 188.2284    502   3.571</span></span></code></pre></div>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">estimate</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">to_biomodels</span><span class="op">)</span><span class="op">]</span> <span class="op">/</span> <span class="va">to_biomodels</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>start     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">signif</a></span><span class="op">(</span><span class="va">start</span> <span class="op">/</span> <span class="va">to_biomodels</span>, <span class="fl">3</span><span class="op">)</span>,</span>

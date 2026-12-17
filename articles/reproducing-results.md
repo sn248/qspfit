@@ -133,8 +133,8 @@ fit <- qsp_fit(
 )
 fit$steps
 #>   method    value n_eval seconds
-#> 1 bobyqa 188.7659    812   8.571
-#> 2  sbplx 188.2284    502   4.264
+#> 1 bobyqa 188.7659    812   7.174
+#> 2  sbplx 188.2284    502   3.571
 ```
 
 ``` r
