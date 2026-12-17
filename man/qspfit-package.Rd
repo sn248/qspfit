@@ -13,6 +13,7 @@ observed data with \code{\link[=qsp_fit]{qsp_fit()}}.
 \seealso{
 Useful links:
 \itemize{
+  \item \url{https://sn248.github.io/qspfit/}
   \item \url{https://github.com/sn248/qspfit}
   \item Report bugs at \url{https://github.com/sn248/qspfit/issues}
 }

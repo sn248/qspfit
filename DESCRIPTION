@@ -20,7 +20,7 @@ Description: Estimates parameters of Quantitative Systems Pharmacology
     (Schmiester et al. (2021)
     <doi:10.1371/journal.pcbi.1008646>).
 License: GPL (>= 2)
-URL: https://github.com/sn248/qspfit
+URL: https://sn248.github.io/qspfit/, https://github.com/sn248/qspfit
 BugReports: https://github.com/sn248/qspfit/issues
 Encoding: UTF-8
 Language: en-GB
